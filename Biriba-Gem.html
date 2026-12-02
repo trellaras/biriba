@@ -1,0 +1,2912 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Αγωνιστική Μπιρίμπα (Burraco) — Online Multiplayer & Διεθνής Κανονισμός</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PeerJS WebRTC Library for Serverless Online Multiplayer -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0b1914;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+
+    /* Casino Felt Table Surface */
+    .felt-table {
+      background: radial-gradient(circle at 50% 45%, #1a7a3d 0%, #14612f 55%, #0d3f22 100%);
+      box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.65);
+      border: 4px solid #3f2817;
+    }
+
+    /* Card size sliders - two independent scales */
+    :root {
+      --player-card-scale: 1.0;
+      --table-card-scale: 1.0;
+    }
+    /* Modern Playing Card - Narrower but larger fonts, 2K optimized */
+    .playing-card {
+      width: 72px;
+      height: 108px;
+      background: #ffffff;
+      border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0,0,0,0.2), inset 0 0 0 1px rgba(0,0,0,0.08);
+      user-select: none;
+      transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.18s ease;
+      position: relative;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      transform-origin: center bottom;
+    }
+    @media (min-width: 768px) {
+      .playing-card { width: 92px; height: 138px; }
+    }
+    @media (min-width: 1024px) {
+      .playing-card { width: 105px; height: 157px; }
+    }
+    @media (min-width: 1440px) {
+      .playing-card { width: 118px; height: 177px; }
+    }
+    @media (min-width: 1920px) {
+      .playing-card { width: 132px; height: 198px; }
+    }
+    @media (min-width: 2560px) {
+      .playing-card { width: 148px; height: 222px; }
+    }
+    .playing-card.card-sm {
+      width: 56px; height: 84px; border-radius: 7px;
+    }
+    @media (min-width: 768px) {
+      .playing-card.card-sm { width: 68px; height: 102px; }
+    }
+    @media (min-width: 1440px) {
+      .playing-card.card-sm { width: 78px; height: 117px; }
+    }
+    @media (min-width: 1920px) {
+      .playing-card.card-sm { width: 88px; height: 132px; }
+    }
+    @media (min-width: 2560px) {
+      .playing-card.card-sm { width: 96px; height: 144px; }
+    }
+
+    .playing-card.selectable:hover {
+      transform: translateY(-12px) scale(1.03);
+      box-shadow: 0 10px 18px rgba(0, 0, 0, 0.5);
+      z-index: 20;
+    }
+
+    .playing-card.selected {
+      transform: translateY(-15px) !important;
+      box-shadow: 0 0 0 3px #f59e0b, 0 14px 22px rgba(0, 0, 0, 0.6);
+      z-index: 30;
+    }
+
+    /* Card Back Design */
+    .card-back {
+      background-color: #1e3a8a;
+      background-image:
+        repeating-linear-gradient(45deg, rgba(255,255,255,0.08) 0px, rgba(255,255,255,0.08) 4px, transparent 4px, transparent 8px),
+        repeating-linear-gradient(-45deg, rgba(255,255,255,0.08) 0px, rgba(255,255,255,0.08) 4px, transparent 4px, transparent 8px);
+      border: 3px solid #f8fafc;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Burraco Highlight Glow */
+    .burraco-clean {
+      box-shadow: 0 0 0 2px #10b981, 0 0 16px rgba(16, 185, 129, 0.4);
+      background: rgba(6, 78, 59, 0.55);
+    }
+    .burraco-semi {
+      box-shadow: 0 0 0 2px #38bdf8, 0 0 16px rgba(56, 189, 248, 0.4);
+      background: rgba(12, 74, 110, 0.55);
+    }
+    .burraco-dirty {
+      box-shadow: 0 0 0 2px #f59e0b, 0 0 16px rgba(245, 158, 11, 0.35);
+      background: rgba(120, 53, 15, 0.5);
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.45);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
+
+  <!-- TOP NAVIGATION & SCOREBOARD HEADER -->
+  <header class="bg-slate-900/95 border-b border-slate-800 shrink-0 z-40 backdrop-blur-md">
+    <div class="w-full px-3 md:px-5 py-1.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white font-extrabold text-lg shadow-lg">
+          ♠
+        </div>
+        <div>
+          <div class="text-[11px] font-extrabold tracking-wide text-amber-400 leading-none mb-0.5">
+            Made by Gemini and JohnKaL
+          </div>
+          <h1 class="text-sm md:text-base font-extrabold tracking-tight text-white leading-tight">
+            Αγωνιστική Μπιρίμπα <span class="text-emerald-400 font-semibold">(Burraco)</span>
+          </h1>
+          <p class="text-[11px] text-slate-400 leading-none mt-0.5"><span id="active-ruleset-subtitle">Διεθνής Κανονισμός FIBUR</span> • Στόχος: <span id="target-score-label" class="text-amber-400 font-semibold">2.005 π.</span></p>
+        </div>
+      </div>
+
+      <!-- LIVE SCOREBOARD -->
+      <div class="flex items-center gap-3 md:gap-5 bg-slate-800/90 px-3.5 py-1 rounded-xl border border-slate-700">
+        <div class="text-center">
+          <div id="our-team-label" class="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">Εμείς (Νότος + Βορράς)</div>
+          <div class="flex items-baseline justify-center gap-1.5">
+            <span id="us-total-score" class="text-lg md:text-xl font-extrabold text-white">0</span>
+            <span id="us-round-est" class="text-xs text-emerald-300 font-medium">(+0)</span>
+          </div>
+        </div>
+        <div class="h-7 w-px bg-slate-700"></div>
+        <div class="text-center">
+          <div id="opp-team-label" class="text-[10px] uppercase tracking-wider text-rose-400 font-bold">Αντίπαλοι (Δύση + Ανατολή)</div>
+          <div class="flex items-baseline justify-center gap-1.5">
+            <span id="them-total-score" class="text-lg md:text-xl font-extrabold text-white">0</span>
+            <span id="them-round-est" class="text-xs text-rose-300 font-medium">(+0)</span>
+          </div>
+        </div>
+        <div class="h-7 w-px bg-slate-700 hidden sm:block"></div>
+        <div class="hidden sm:block text-center">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Γύρος</div>
+          <div id="round-number" class="text-base font-bold text-amber-400">1</div>
+        </div>
+      </div>
+
+      <!-- GAME & MULTIPLAYER CONTROLS -->
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button onclick="openLobbyModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow flex items-center gap-1.5 transition">
+          <span id="net-status-dot" class="w-2 h-2 rounded-full bg-slate-300"></span>
+          <span id="net-status-btn-label">Online / Lobby</span>
+        </button>
+        <select id="ruleset-select" onchange="changeRuleVariant()" class="bg-slate-800 text-xs text-emerald-300 font-semibold border border-slate-700 rounded-lg px-2 py-1.5 focus:outline-none focus:border-emerald-500">
+          <option value="INTERNATIONAL" selected>Διεθνές Burraco (Μόνο Σερί)</option>
+          <option value="GREEK">Ελληνική Μπιρίμπα (Σερί & Γκρούπες)</option>
+        </select>
+        <select id="game-mode-select" onchange="changeTargetScore()" class="bg-slate-800 text-xs text-slate-200 border border-slate-700 rounded-lg px-2 py-1.5 focus:outline-none focus:border-emerald-500">
+          <option value="2005" selected>Αγώνας 2.005 πόντων</option>
+          <option value="1005">Γρήγορος 1.005 πόντων</option>
+          <option value="1">Μονή Παρτίδα (1 Γύρος)</option>
+        </select>
+        <div class="flex items-center gap-2 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1">
+          <div class="flex items-center gap-1" title="Μέγεθος φύλλων παίκτη (κάτω)">
+            <span class="text-[9px] font-bold text-emerald-300 whitespace-nowrap">👤 Παίκτη:</span>
+            <input id="player-card-size-slider" type="range" min="60" max="130" step="5" value="85" class="w-16 md:w-20 h-1.5 accent-emerald-500 cursor-pointer" oninput="onPlayerCardSizeChange(this.value)" />
+            <span id="player-card-size-label" class="text-[9px] font-bold text-emerald-300 min-w-[26px]">85%</span>
+          </div>
+          <div class="w-px h-4 bg-slate-600"></div>
+          <div class="flex items-center gap-1" title="Μέγεθος φύλλων τραπεζιού / συνδυασμών">
+            <span class="text-[9px] font-bold text-sky-300 whitespace-nowrap">🃏 Τραπέζι:</span>
+            <input id="table-card-size-slider" type="range" min="60" max="140" step="5" value="100" class="w-16 md:w-20 h-1.5 accent-sky-500 cursor-pointer" oninput="onTableCardSizeChange(this.value)" />
+            <span id="table-card-size-label" class="text-[9px] font-bold text-sky-300 min-w-[26px]">100%</span>
+          </div>
+          <button onclick="resetCardSizes()" class="text-[10px] bg-slate-700 hover:bg-slate-600 text-slate-200 px-1 py-0.5 rounded" title="Επαναφορά μεγεθών">↺</button>
+        </div>
+        <button id="btn-new-match" onclick="requestNewMatch()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow transition">
+          Νέο Παιχνίδι
+        </button>
+        <button type="button" onclick="toggleRulesDropdown(true)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-700 flex items-center gap-1.5 transition">
+          <span>Κανόνες</span>
+          <span id="header-rules-arrow" class="text-[10px] transition-transform duration-200">▼</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- STATUS / TURN BANNER -->
+  <div class="bg-slate-950/90 border-b border-slate-800 px-3 md:px-5 py-1 shrink-0">
+    <div class="w-full flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span id="turn-indicator-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span id="status-banner" class="font-semibold text-amber-300">Καλώς ήρθατε! Επιλέξτε Solo ή Online Multiplayer.</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="active-room-pill" class="hidden bg-indigo-950 text-indigo-300 border border-indigo-500/40 px-2.5 py-0.5 rounded-full text-xs font-bold">
+          Δωμάτιο: <span id="active-room-code">---</span>
+        </span>
+        <div id="last-action-log" class="text-slate-300 italic truncate max-w-xl">
+          Έτοιμο για έναρξη παρτίδας.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN GAME TABLE (FITS ENTIRE VIEWPORT HEIGHT WITHOUT SCROLLBARS) -->
+  <main class="flex-1 min-h-0 flex flex-col p-1.5 md:p-2 w-full overflow-hidden">
+    <div class="felt-table flex-1 min-h-0 rounded-2xl p-2 md:p-3 flex flex-col justify-between gap-1.5 w-full relative overflow-hidden">
+
+      <!-- TOP PLAYER: PARTNER (NORTH) -->
+      <div class="flex items-center justify-center gap-3 shrink-0 pt-0.5">
+        <div id="badge-north" class="flex items-center gap-2 bg-slate-900/90 border border-slate-700 px-3 py-1 rounded-full shadow">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+          <span id="north-name-label" class="font-bold text-xs md:text-sm text-emerald-300">Βορράς (Συμπαίκτης)</span>
+          <span class="bg-slate-800 text-white text-xs font-extrabold px-2 py-0.5 rounded-full" id="north-count">11 φύλλα</span>
+          <span id="north-pozzetto-tag" class="hidden bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[11px] font-bold px-2 py-0.5 rounded-full">Πήρε Ποτζέτο</span>
+        </div>
+        <div id="north-hand-visual" class="hidden sm:flex items-center justify-center -space-x-5 h-9"></div>
+      </div>
+
+      <!-- MIDDLE ROW: COMPACT LEFT OPPONENT | WIDE CENTER BOARD | COMPACT RIGHT OPPONENT -->
+      <div class="flex-1 min-h-0 flex flex-col lg:flex-row gap-2 items-stretch">
+
+        <!-- LEFT PLAYER (PERSPECTIVE SEAT +1) -->
+        <div class="lg:w-28 xl:w-32 shrink-0 flex lg:flex-col items-center justify-start gap-2 bg-black/20 rounded-xl p-1.5 border border-white/10 min-h-0 overflow-hidden">
+          <div id="badge-west" class="flex flex-col items-center text-center bg-slate-900/90 border border-slate-700 px-2 py-1.5 rounded-xl shadow w-full shrink-0 z-10">
+            <div class="flex items-center gap-1 max-w-full">
+              <span class="w-2 h-2 rounded-full bg-rose-400 shrink-0"></span>
+              <span id="west-name-label" class="font-bold text-xs text-rose-300 truncate">Δύση (Bot)</span>
+            </div>
+            <span class="mt-0.5 bg-slate-800 text-white text-[11px] font-extrabold px-2 py-0.5 rounded-full" id="west-count">11 φύλλα</span>
+          </div>
+          <div id="west-hand-visual" class="hidden lg:flex flex-col items-center justify-start -space-y-5 pt-1 overflow-hidden"></div>
+        </div>
+
+        <!-- CENTER ARENA: STOCK, POZZETTI, DISCARD PILE & WIDE TEAM MELDS -->
+        <div class="flex-1 flex flex-col gap-2 min-h-0 min-w-0">
+
+          <!-- TOP CENTER: STOCK (ΜΑΝΑ), POZZETTI & DISCARD PILE (ΣΩΡΟΣ) - STABLE BUT GROWS WITH CARD SIZE -->
+          <div class="bg-black/25 rounded-xl px-3 py-2 border border-white/15 flex flex-row items-stretch justify-start gap-4 shrink-0 min-h-[120px] md:min-h-[128px] w-full">
+
+            <!-- POZZETTI STATUS -->
+            <div class="flex flex-col items-center gap-1 shrink-0">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Ποτζέτι (2 x 11)</span>
+              <div class="flex items-center gap-1.5">
+                <div id="pozzetto-1-box" class="w-9 h-[50px] rounded-md card-back flex flex-col items-center justify-center text-center p-0.5 relative">
+                  <span class="text-[10px] font-extrabold bg-slate-900/90 text-amber-300 px-1 rounded">11</span>
+                </div>
+                <div id="pozzetto-2-box" class="w-9 h-[50px] rounded-md card-back flex flex-col items-center justify-center text-center p-0.5 relative">
+                  <span class="text-[10px] font-extrabold bg-slate-900/90 text-amber-300 px-1 rounded">11</span>
+                </div>
+              </div>
+              <div class="flex gap-1.5 text-[11px] font-semibold">
+                <span id="us-pozzetto-status" class="text-rose-300">Εμείς: Όχι</span>
+                <span class="text-slate-500">|</span>
+                <span id="them-pozzetto-status" class="text-rose-300">Αντίπ.: Όχι</span>
+              </div>
+            </div>
+
+            <!-- STOCK PILE (ΜΑΝΑ) -->
+            <div class="flex flex-col items-center gap-1 shrink-0">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-200">Μάνα (Τράβα 1)</span>
+              <button id="stock-btn" onclick="humanDrawStock()" class="group relative w-[52px] h-[73px] md:w-[58px] md:h-[81px] rounded-lg card-back flex flex-col items-center justify-center transition hover:brightness-110 active:scale-95 focus:outline-none shrink-0">
+                <span class="bg-slate-900/90 text-white font-extrabold text-xs md:text-sm px-2 py-0.5 rounded border border-white/20 shadow" id="stock-count">41</span>
+                <span class="mt-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-300 bg-slate-900/80 px-1.5 py-0.2 rounded">Τράβα</span>
+              </button>
+            </div>
+
+            <!-- DISCARD PILE (ΣΩΡΟΣ / ΚΑΤΩ) - DASHED BOX = ALMOST FULL GREEN STRIP -->
+            <div class="flex flex-col items-start gap-1 flex-1 min-w-0 self-stretch justify-between py-0.5">
+              <div class="flex items-center gap-2 pl-1 shrink-0">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-amber-200">Σωρός (<span id="discard-count">1</span> φύλλα)</span>
+                <button id="take-discard-btn" onclick="humanTakeDiscard()" class="bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-extrabold text-[11px] px-2.5 py-0.5 rounded-md shadow transition">
+                  Πάρε Σωρό
+                </button>
+              </div>
+              <div id="discard-pile-container" onclick="humanTakeDiscard()" class="flex-1 w-full min-h-[92px] bg-black/25 rounded-lg border border-dashed border-white/25 px-2 py-1.5 flex items-center justify-start gap-1 overflow-x-auto overflow-y-hidden cursor-pointer hover:border-amber-400/60 transition">
+                <!-- Cards rendered dynamically -->
+              </div>
+              <span id="one-card-rule-warning" class="hidden text-[11px] font-bold text-amber-300 bg-amber-950/80 px-2 py-0.5 rounded-full border border-amber-500/40">
+                ⚠️ Κανόνας 1 φύλλου: Δεν μπορείς να ξαναπετάξεις το φύλλο που πήρες!
+              </span>
+            </div>
+
+          </div>
+
+          <!-- TEAM MELDS AREA (2 WIDE COLUMNS WITH CLEAR NON-CLIPPED CARDS) -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 flex-1 min-h-0">
+
+            <!-- OUR TEAM MELDS -->
+            <div class="bg-emerald-950/60 rounded-xl p-2 border border-emerald-500/30 flex flex-col min-h-0">
+              <div class="flex items-center justify-between mb-1.5 pb-1 border-b border-emerald-500/20 shrink-0">
+                <h3 class="text-xs md:text-sm font-extrabold text-emerald-300 uppercase tracking-wide">
+                  Οι Συνδυασμοί μας (Εμείς)
+                </h3>
+                <div class="flex items-center gap-1.5">
+                  <span id="us-melds-total-points" class="text-xs font-extrabold bg-emerald-800 text-amber-300 px-2 py-0.5 rounded-full border border-emerald-600">Σύνολο: 0π.</span>
+                  <span id="us-burraco-count" class="text-xs font-bold bg-emerald-900 text-emerald-200 px-2 py-0.5 rounded-full">
+                    Μπιρίμπες: 0
+                  </span>
+                </div>
+              </div>
+              <div id="us-melds-container" class="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-2 gap-2 content-start overflow-y-auto pr-1">
+                <div class="col-span-full text-xs text-emerald-200/50 italic text-center py-4">
+                  Δεν έχετε κατεβάσει ακόμα συνδυασμό. Επιλέξτε 3+ φύλλα.
+                </div>
+              </div>
+            </div>
+
+            <!-- OPPONENTS TEAM MELDS -->
+            <div class="bg-rose-950/50 rounded-xl p-2 border border-rose-500/30 flex flex-col min-h-0">
+              <div class="flex items-center justify-between mb-1.5 pb-1 border-b border-rose-500/20 shrink-0">
+                <h3 class="text-xs md:text-sm font-extrabold text-rose-300 uppercase tracking-wide">
+                  Συνδυασμοί Αντιπάλων
+                </h3>
+                <div class="flex items-center gap-1.5">
+                  <span id="them-melds-total-points" class="text-xs font-extrabold bg-rose-800 text-amber-300 px-2 py-0.5 rounded-full border border-rose-600">Σύνολο: 0π.</span>
+                  <span id="them-burraco-count" class="text-xs font-bold bg-rose-900 text-rose-200 px-2 py-0.5 rounded-full">
+                    Μπιρίμπες: 0
+                  </span>
+                </div>
+              </div>
+              <div id="them-melds-container" class="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-2 gap-2 content-start overflow-y-auto pr-1">
+                <div class="col-span-full text-xs text-rose-200/50 italic text-center py-4">
+                  Οι αντίπαλοι δεν έχουν κατεβάσει συνδυασμούς.
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- RIGHT PLAYER (PERSPECTIVE SEAT +3) -->
+        <div class="lg:w-28 xl:w-32 shrink-0 flex lg:flex-col items-center justify-start gap-2 bg-black/20 rounded-xl p-1.5 border border-white/10 min-h-0 overflow-hidden">
+          <div id="badge-east" class="flex flex-col items-center text-center bg-slate-900/90 border border-slate-700 px-2 py-1.5 rounded-xl shadow w-full shrink-0 z-10">
+            <div class="flex items-center gap-1 max-w-full">
+              <span class="w-2 h-2 rounded-full bg-rose-400 shrink-0"></span>
+              <span id="east-name-label" class="font-bold text-xs text-rose-300 truncate">Ανατολή (Bot)</span>
+            </div>
+            <span class="mt-0.5 bg-slate-800 text-white text-[11px] font-extrabold px-2 py-0.5 rounded-full" id="east-count">11 φύλλα</span>
+          </div>
+          <div id="east-hand-visual" class="hidden lg:flex flex-col items-center justify-start -space-y-5 pt-1 overflow-hidden"></div>
+        </div>
+
+      </div>
+
+      <!-- BOTTOM PLAYER: LOCAL HUMAN (PERSPECTIVE SEAT 0) -->
+      <div class="bg-slate-900/90 rounded-xl px-3 py-2 border border-slate-700/80 shadow-xl shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <div id="badge-south" class="flex items-center gap-2 px-2.5 py-0.5 rounded-lg bg-slate-800/80 border border-slate-700">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            <span id="south-name-label" class="font-extrabold text-xs md:text-sm text-white">Εσύ (Νότος)</span>
+            <span id="south-count" class="bg-emerald-600 text-white text-xs font-extrabold px-2 py-0.5 rounded-full">11 φύλλα</span>
+            <div id="selected-info-wrap" class="hidden flex items-center gap-1.5 bg-amber-500/20 border border-amber-400/60 px-2 py-0.5 rounded-full">
+              <span id="selected-count-badge" class="text-amber-300 text-xs font-extrabold">Επιλεγμένα: 0</span>
+              <button type="button" onclick="clearSelectedCards()" class="text-rose-300 hover:text-white text-xs font-black pl-1" title="Καθαρισμός επιλογής">✕</button>
+            </div>
+          </div>
+
+          <!-- HUMAN ACTION BUTTONS -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="btn-sort-suit" onclick="sortHumanHand('suit')" class="bg-indigo-600 text-white ring-1 ring-indigo-300 text-xs font-bold px-2.5 py-1.5 rounded-lg border border-indigo-400 transition">
+              Ταξινόμηση: Χρώμα ✓
+            </button>
+            <button id="btn-sort-rank" onclick="sortHumanHand('rank')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-600 transition">
+              Ταξινόμηση: Αξία
+            </button>
+            <button id="btn-new-meld" onclick="humanCreateMeld()" disabled class="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold px-3.5 py-1.5 rounded-lg shadow transition">
+              ⬇ Κατέβασε Συνδυασμό
+            </button>
+            <button id="btn-discard" onclick="humanDiscardSelected()" disabled class="bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold px-3.5 py-1.5 rounded-lg shadow transition">
+              🗑 Πέτα Επιλεγμένο (1)
+            </button>
+          </div>
+        </div>
+
+        <!-- HUMAN HAND CARDS - NARROWER DECK FOR MORE MELDS SPACE -->
+        <div id="south-hand-container" class="flex flex-wrap md:flex-nowrap items-center justify-center -space-x-3 md:-space-x-2 pt-2 pb-1 px-2 min-h-[92px] md:min-h-[108px]">
+          <!-- Cards rendered dynamically -->
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- TOAST MESSAGE BOX (NO alert() USED) -->
+  <div id="toast-box" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-slate-900 border-2 border-amber-400 text-white px-4 py-3 rounded-xl shadow-2xl flex items-start gap-3">
+    <span class="text-amber-400 text-lg font-bold">ⓘ</span>
+    <p id="toast-message" class="text-xs md:text-sm font-medium leading-snug"></p>
+  </div>
+
+  <!-- ROUND / MATCH SUMMARY MODAL -->
+  <div id="round-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-xl w-full p-6 shadow-2xl">
+      <h2 id="modal-title" class="text-2xl font-extrabold text-white mb-1">Τέλος Γύρου!</h2>
+      <p id="modal-subtitle" class="text-sm text-amber-300 font-medium mb-4">Αναλυτική καταμέτρηση πόντων βάσει Κανονισμού</p>
+
+      <div id="modal-breakdown" class="grid grid-cols-2 gap-4 bg-slate-800/80 p-4 rounded-2xl border border-slate-700 mb-5 text-sm">
+        <!-- Populated dynamically -->
+      </div>
+
+      <div class="flex justify-end gap-3">
+        <button id="modal-next-btn" onclick="proceedNextRound()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold px-6 py-3 rounded-xl shadow-lg transition">
+          Επόμενος Γύρος →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MULTIPLAYER LOBBY & CONNECTION MODAL (PeerJS WebRTC) -->
+  <div id="lobby-modal" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-2xl w-full p-6 md:p-7 shadow-2xl my-auto">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-800 pb-4 mb-5">
+        <div>
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-400 bg-indigo-950/90 border border-indigo-500/30 px-2.5 py-0.5 rounded-full">
+            PeerJS WebRTC • Serverless Multiplayer
+          </span>
+          <h2 class="text-2xl font-extrabold text-white mt-1.5">Αγωνιστική Μπιρίμπα Online (1–4 Παίκτες)</h2>
+          <p class="text-xs md:text-sm text-slate-400 mt-0.5">Παίξε μόνος σου με στρατηγικά Bots ή δημιούργησε δωμάτιο για φίλους με κωδικό/σύνδεσμο.</p>
+        </div>
+        <button onclick="closeLobbyModal()" class="text-slate-400 hover:text-white text-sm font-bold bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-xl border border-slate-700">
+          ✕ Κλείσιμο
+        </button>
+      </div>
+
+      <!-- PLAYER NICKNAME & RULESET INPUT -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Το Όνομά σου στο Τραπέζι</label>
+          <input id="player-nickname-input" type="text" maxlength="18" value="Παίκτης 1" placeholder="π.χ. Γιώργος"
+            class="w-full bg-slate-800 border border-slate-600 focus:border-emerald-500 rounded-xl px-4 py-2.5 text-sm font-semibold text-white focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Παραλλαγή Κανόνων (Host / Solo)</label>
+          <select id="lobby-ruleset-select" onchange="syncLobbyRulesetSelect()"
+            class="w-full bg-slate-800 border border-slate-600 focus:border-emerald-500 rounded-xl px-4 py-2.5 text-sm font-semibold text-emerald-300 focus:outline-none">
+            <option value="INTERNATIONAL" selected>Διεθνές Burraco (Μόνο Σερί)</option>
+            <option value="GREEK">Ελληνική Μπιρίμπα (Σερί & Γκρούπες)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- MODE SELECTION TABS (SOLO / HOST / JOIN) -->
+      <div id="lobby-mode-cards" class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">
+        <button onclick="startSoloMode()" class="text-left p-4 rounded-2xl bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-500/40 transition group">
+          <div class="text-lg font-extrabold text-emerald-300 group-hover:text-emerald-200">🤖 Solo vs Bots</div>
+          <p class="text-xs text-slate-300 mt-1">Άμεση εκκίνηση. Εσύ και 1 Bot συμπαίκτης απέναντι σε 2 στρατηγικά Bots.</p>
+        </button>
+
+        <button onclick="hostOnlineRoom()" class="text-left p-4 rounded-2xl bg-indigo-950/60 hover:bg-indigo-900/70 border border-indigo-500/40 transition group">
+          <div class="text-lg font-extrabold text-indigo-300 group-hover:text-indigo-200">🌐 Δημιουργία Δωματίου</div>
+          <p class="text-xs text-slate-300 mt-1">Γίνε Host, πάρε κωδικό <strong>BIRIBA-XXXX</strong> και προσκάλεσε 1–3 φίλους.</p>
+        </button>
+
+        <button onclick="showJoinForm()" class="text-left p-4 rounded-2xl bg-amber-950/50 hover:bg-amber-900/60 border border-amber-500/40 transition group">
+          <div class="text-lg font-extrabold text-amber-300 group-hover:text-amber-200">🔗 Σύνδεση σε Δωμάτιο</div>
+          <p class="text-xs text-slate-300 mt-1">Έχεις κωδικό δωματίου από φίλο; Μπες στο τραπέζι και διάλεξε θέση.</p>
+        </button>
+      </div>
+
+      <!-- JOIN FORM PANEL -->
+      <div id="join-room-panel" class="hidden bg-slate-800/80 border border-slate-700 rounded-2xl p-4 mb-5">
+        <h3 class="text-sm font-extrabold text-amber-300 mb-2">Σύνδεση σε Υπάρχον Δωμάτιο</h3>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="join-room-id-input" type="text" placeholder="Κωδικός Δωματίου (π.χ. BIRIBA-4821)"
+            class="flex-1 bg-slate-900 border border-slate-600 rounded-xl px-3.5 py-2.5 text-sm font-mono uppercase text-white focus:outline-none focus:border-amber-400" />
+          <button id="btn-connect-peer" onclick="connectToHostRoom()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm px-5 py-2.5 rounded-xl shadow transition">
+            Σύνδεση
+          </button>
+        </div>
+        <p id="join-status-text" class="text-xs text-slate-400 mt-2"></p>
+      </div>
+
+      <!-- ACTIVE ONLINE LOBBY ROOM PANEL (SEAT SELECTION & SHARE LINK) -->
+      <div id="active-lobby-panel" class="hidden bg-slate-800/90 border border-indigo-500/40 rounded-2xl p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 p-3 rounded-xl border border-slate-700">
+          <div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Κωδικός Δωματίου (Room ID)</div>
+            <div id="lobby-room-id-display" class="text-xl font-mono font-extrabold text-indigo-300 tracking-wider">BIRIBA-XXXX</div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="copyRoomInfo('code')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-lg border border-slate-600 transition">
+              Αντιγραφή Κωδικού
+            </button>
+            <button onclick="copyRoomInfo('link')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-2 rounded-lg shadow transition">
+              Αντιγραφή Συνδέσμου
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Θέσεις Τραπεζιού (Επίλεξε Θέση — Οι κενές γίνονται Bots)</h4>
+            <span id="lobby-role-badge" class="text-[11px] font-bold text-emerald-300 bg-emerald-950 px-2 py-0.5 rounded-full">Host</span>
+          </div>
+
+          <div id="lobby-seats-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <!-- Seats 0..3 rendered dynamically -->
+          </div>
+        </div>
+
+        <div id="lobby-feedback-msg" class="text-xs text-amber-300 font-medium"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-700">
+          <button onclick="leaveOnlineRoom()" class="text-xs font-bold text-rose-400 hover:text-rose-300 px-3 py-2 rounded-lg bg-rose-950/40 border border-rose-500/30">
+            Αποσύνδεση
+          </button>
+          <button id="btn-host-start-game" onclick="hostStartMultiplayerGame()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold px-5 py-2.5 rounded-xl shadow-lg transition">
+            ▶ Έναρξη Παιχνιδιού με αυτά τα Άτομα
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  
+
+
+  <!-- RULES MODAL (opens only from header button) -->
+  <div id="rules-modal" class="hidden fixed inset-0 z-[60] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 md:p-6">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-6xl w-full max-h-[90vh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-800 shrink-0">
+        <div class="flex items-center gap-3">
+          <span class="text-xs font-extrabold uppercase tracking-widest text-emerald-400 bg-emerald-950/80 border border-emerald-500/30 px-2.5 py-1 rounded-lg">Οδηγός</span>
+          <h2 class="text-base md:text-lg font-extrabold text-white">Επίσημοι Κανόνες: Διεθνές Burraco (FIBUR) & Ελληνική Μπιρίμπα</h2>
+        </div>
+        <button onclick="closeRulesModal()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 flex items-center justify-center text-lg font-bold">✕</button>
+      </div>
+      <div class="flex-1 overflow-y-auto p-5 md:p-7">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 text-sm text-slate-300">
+          <div class="bg-slate-800/60 p-5 rounded-2xl border border-slate-700/70"><h3 class="text-base font-extrabold text-emerald-300 mb-2">1. Σύνθεση, Μοίρασμα & Μπαλαντέρ</h3><ul class="space-y-2 list-disc list-inside leading-relaxed"><li>4 παίκτες (2 ζευγάρια) με 2 τράπουλες + 4 Τζόκερ (108 φύλλα).</li><li>11 φύλλα ανά παίκτη, 2 Ποτζέτι των 11.</li><li>Δυάρια (2) και Τζόκερ (★) = μπαλαντέρ.</li></ul></div>
+          <div class="bg-slate-800/60 p-5 rounded-2xl border border-slate-700/70"><h3 class="text-base font-extrabold text-emerald-300 mb-2">2. Συνδυασμοί</h3><ul class="space-y-2 list-disc list-inside leading-relaxed"><li>Διεθνές: μόνο σερί ίδιου χρώματος.</li><li>Ελληνική: σερί & γκρούπες.</li><li>Άσος: A-2-3 ή Q-K-A.</li></ul></div>
+          <div class="bg-slate-800/60 p-5 rounded-2xl border border-slate-700/70"><h3 class="text-base font-extrabold text-emerald-300 mb-2">3. Τράβηγμα</h3><ul class="space-y-2 list-disc list-inside leading-relaxed"><li>1 από Μάνα ή όλος ο Σωρός.</li><li>Κανόνας 1 φύλλου: αν πάρεις 1 φύλλο Σωρό, δεν το ξαναπετάς αμέσως.</li></ul></div>
+          <div class="bg-slate-800/60 p-5 rounded-2xl border border-slate-700/70"><h3 class="text-base font-extrabold text-amber-300 mb-2">4. Μπιρίμπα</h3><ul class="space-y-2 list-disc list-inside leading-relaxed"><li>Καθαρή +200, Μικτή +150, Βρώμικη +100</li><li>Με άδειο χέρι παίρνεις Ποτζέτο.</li></ul></div>
+          <div class="bg-slate-800/60 p-5 rounded-2xl border border-slate-700/70"><h3 class="text-base font-extrabold text-amber-300 mb-2">5. Κλείσιμο</h3><ul class="space-y-2 list-disc list-inside leading-relaxed"><li>Ποτζέτο + 1 Μπιρίμπα, κλείσιμο πετώντας 1 φύλλο (όχι μπαλαντέρ).</li></ul></div>
+          <div class="bg-slate-800/60 p-5 rounded-2xl border border-slate-700/70"><h3 class="text-base font-extrabold text-rose-300 mb-2">6. Πόντοι</h3><ul class="space-y-2 list-disc list-inside leading-relaxed"><li>Τζόκερ 30, Δυάρι 20, Άσος 15, 8-K 10, 3-7 5</li><li>Κλείσιμο +100, Χωρίς Ποτζέτο -100</li></ul></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- GAME ENGINE, STRATEGIC AI & PEERJS MULTIPLAYER SCRIPT -->
+  <script>
+    /**
+     * ============================================================================
+     * INTERNATIONAL COMPETITIVE BURRACO (ΑΓΩΝΙΣΤΙΚΗ ΜΠΙΡΙΜΠΑ) — FULL ENGINE
+     * WITH HOST-AUTHORITATIVE PEERJS (WEBRTC) MULTIPLAYER & PERSPECTIVE ROTATION
+     * ============================================================================
+     */
+
+    const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'];
+    const SUIT_SYMBOLS = {
+      spades: '♠',
+      hearts: '♥',
+      diamonds: '♦',
+      clubs: '♣',
+      joker: '★'
+    };
+    const SUIT_ORDER = { spades: 0, hearts: 1, clubs: 2, diamonds: 3, joker: 4 };
+
+    // ============================================================================
+    // MULTIPLAYER / PEERJS STATE
+    // ============================================================================
+    let net = {
+      mode: 'SOLO', // 'SOLO' | 'HOST' | 'GUEST'
+      peer: null,
+      roomId: null,
+      mySeat: 0, // Canonical seat index (0..3) assigned to local user
+      hostConn: null, // For GUEST: DataConnection to Host
+      guestConns: new Map(), // For HOST: peerId -> DataConnection
+      seats: [
+        { type: 'HUMAN', name: 'Εσύ', peerId: 'LOCAL' },
+        { type: 'BOT', name: 'Bot Δύσης', peerId: null },
+        { type: 'BOT', name: 'Bot Βορρά', peerId: null },
+        { type: 'BOT', name: 'Bot Ανατολής', peerId: null }
+      ],
+      projectedSeats: null,
+      gameStarted: false
+    };
+
+    // Match & Round State (Canonical on Host/Solo, Perspective-Projected on Guest)
+    let ruleVariant = 'INTERNATIONAL'; // 'INTERNATIONAL' (only runs) | 'GREEK' (runs + sets/groups)
+    let handSortMode = 'suit'; // Sticky auto-sort mode: 'suit' | 'rank' | null
+    let targetScore = 2005;
+    let matchScores = { us: 0, them: 0 };
+    let roundNumber = 1;
+    let lastRoundModalData = null;
+
+    let state = {
+      stock: [],
+      discard: [],
+      pozzetti: [[], []],
+      pozzettoTaken: { us: false, them: false },
+      hands: [[], [], [], []],
+      melds: { us: [], them: [] },
+      turn: 0, // Canonical seat index on Host; Relative seat index (0=me) on Guest
+      phase: 'DRAW', // 'DRAW' | 'PLAY' | 'ROUND_OVER'
+      selectedCardIds: new Set(),
+      forbiddenDiscardCardId: null,
+      roundEndedBy: null
+    };
+
+    function getPlayerDisplayName(canonicalSeat) {
+      const s = net.seats[canonicalSeat];
+      if (!s) return `Παίκτης ${canonicalSeat + 1}`;
+      return s.type === 'BOT' ? `${s.name} (Bot)` : s.name;
+    }
+
+    // ============================================================================
+    // 0. PEERJS LOBBY, ROOM CREATION, JOINING & STATE SYNCHRONIZATION
+    // ============================================================================
+
+    function openLobbyModal() {
+      document.getElementById('lobby-modal').classList.remove('hidden');
+      renderLobbySeats();
+    }
+
+    function closeLobbyModal() {
+      document.getElementById('lobby-modal').classList.add('hidden');
+    }
+
+    function getLocalNickname() {
+      const val = document.getElementById('player-nickname-input').value.trim();
+      return val || 'Παίκτης';
+    }
+
+    function generateRoomCode() {
+      const num = Math.floor(1000 + Math.random() * 9000);
+      return `BIRIBA-${num}`;
+    }
+
+    function destroyPeerInstance() {
+      if (net.hostConn) {
+        try { net.hostConn.close(); } catch (e) {}
+        net.hostConn = null;
+      }
+      net.guestConns.forEach(conn => {
+        try { conn.close(); } catch (e) {}
+      });
+      net.guestConns.clear();
+      if (net.peer) {
+        try { net.peer.destroy(); } catch (e) {}
+        net.peer = null;
+      }
+    }
+
+    function startSoloMode() {
+      destroyPeerInstance();
+      const nick = getLocalNickname();
+      const lobbyRule = document.getElementById('lobby-ruleset-select')?.value;
+      if (lobbyRule) {
+        ruleVariant = lobbyRule;
+        document.getElementById('ruleset-select').value = ruleVariant;
+      }
+      net.mode = 'SOLO';
+      net.roomId = null;
+      net.mySeat = 0;
+      net.gameStarted = true;
+      net.projectedSeats = null;
+      net.seats = [
+        { type: 'HUMAN', name: nick, peerId: 'LOCAL' },
+        { type: 'BOT', name: 'Δύση', peerId: null },
+        { type: 'BOT', name: 'Βορράς', peerId: null },
+        { type: 'BOT', name: 'Ανατολή', peerId: null }
+      ];
+
+      document.getElementById('active-lobby-panel').classList.add('hidden');
+      document.getElementById('join-room-panel').classList.add('hidden');
+      document.getElementById('active-room-pill').classList.add('hidden');
+      updateNetworkBadge('Solo', 'bg-emerald-400');
+      closeLobbyModal();
+      startNewMatch();
+    }
+
+    function showJoinForm() {
+      document.getElementById('join-room-panel').classList.remove('hidden');
+      document.getElementById('active-lobby-panel').classList.add('hidden');
+    }
+
+    function hostOnlineRoom() {
+      if (typeof Peer === 'undefined') {
+        setLobbyFeedback('Η βιβλιοθήκη PeerJS δεν φορτώθηκε. Ελέγξτε τη σύνδεση internet.');
+        return;
+      }
+      destroyPeerInstance();
+      const nick = getLocalNickname();
+      const roomCode = generateRoomCode();
+
+      net.mode = 'HOST';
+      net.roomId = roomCode;
+      net.mySeat = 0;
+      net.gameStarted = false;
+      net.projectedSeats = null;
+      net.seats = [
+        { type: 'HUMAN', name: nick, peerId: roomCode },
+        { type: 'BOT', name: 'Bot 2', peerId: null },
+        { type: 'BOT', name: 'Bot 3', peerId: null },
+        { type: 'BOT', name: 'Bot 4', peerId: null }
+      ];
+
+      document.getElementById('join-room-panel').classList.add('hidden');
+      document.getElementById('active-lobby-panel').classList.remove('hidden');
+      document.getElementById('lobby-room-id-display').textContent = roomCode;
+      document.getElementById('lobby-role-badge').textContent = 'Host (Δημιουργός)';
+      document.getElementById('btn-host-start-game').classList.remove('hidden');
+      setLobbyFeedback('Δημιουργία δωματίου στο δίκτυο WebRTC...');
+      renderLobbySeats();
+
+      const peer = new Peer(roomCode);
+      net.peer = peer;
+
+      peer.on('open', (id) => {
+        setLobbyFeedback(`Το δωμάτιο ${id} είναι έτοιμο! Μοιράσου τον κωδικό ή τον σύνδεσμο.`);
+        document.getElementById('active-room-pill').classList.remove('hidden');
+        document.getElementById('active-room-code').textContent = id;
+        updateNetworkBadge(`Host: ${id}`, 'bg-indigo-400');
+        renderLobbySeats();
+      });
+
+      peer.on('connection', (conn) => {
+        conn.on('open', () => {
+          net.guestConns.set(conn.peer, conn);
+          sendToGuest(conn, { type: 'LOBBY_STATE', seats: net.seats, roomId: net.roomId, gameStarted: net.gameStarted });
+          if (net.gameStarted) {
+            broadcastGameState();
+          }
+        });
+
+        conn.on('data', (msg) => {
+          handleHostReceivedMessage(conn, msg);
+        });
+
+        conn.on('close', () => {
+          handleGuestDisconnected(conn.peer);
+        });
+
+        conn.on('error', () => {
+          handleGuestDisconnected(conn.peer);
+        });
+      });
+
+      peer.on('error', (err) => {
+        setLobbyFeedback(`Σφάλμα σύνδεσης PeerJS: ${err.type}. Δοκιμάστε ξανά.`);
+      });
+    }
+
+    function connectToHostRoom() {
+      if (typeof Peer === 'undefined') {
+        document.getElementById('join-status-text').textContent = 'Σφάλμα: Δεν βρέθηκε η βιβλιοθήκη PeerJS.';
+        return;
+      }
+      const rawCode = document.getElementById('join-room-id-input').value.trim().toUpperCase();
+      if (!rawCode) {
+        document.getElementById('join-status-text').textContent = 'Εισάγετε έναν έγκυρο κωδικό δωματίου (π.χ. BIRIBA-1234).';
+        return;
+      }
+
+      destroyPeerInstance();
+      const nick = getLocalNickname();
+      net.mode = 'GUEST';
+      net.roomId = rawCode;
+      document.getElementById('join-status-text').textContent = `Σύνδεση στο δωμάτιο ${rawCode}...`;
+
+      const peer = new Peer();
+      net.peer = peer;
+
+      peer.on('open', (myPeerId) => {
+        const conn = peer.connect(rawCode, { reliable: true });
+        net.hostConn = conn;
+
+        conn.on('open', () => {
+          document.getElementById('join-room-panel').classList.add('hidden');
+          document.getElementById('active-lobby-panel').classList.remove('hidden');
+          document.getElementById('lobby-room-id-display').textContent = rawCode;
+          document.getElementById('lobby-role-badge').textContent = 'Guest (Συνδεδεμένος)';
+          document.getElementById('btn-host-start-game').classList.add('hidden');
+          document.getElementById('active-room-pill').classList.remove('hidden');
+          document.getElementById('active-room-code').textContent = rawCode;
+          updateNetworkBadge(`Online: ${rawCode}`, 'bg-emerald-400');
+
+          conn.send({ type: 'HELLO_JOIN', name: nick, peerId: myPeerId });
+        });
+
+        conn.on('data', (msg) => {
+          handleGuestReceivedMessage(msg);
+        });
+
+        conn.on('close', () => {
+          updateNetworkBadge('Αποσυνδέθηκε', 'bg-rose-500');
+          showToast('Η σύνδεση με τον Host χάθηκε.');
+        });
+      });
+
+      peer.on('error', (err) => {
+        document.getElementById('join-status-text').textContent = `Αποτυχία σύνδεσης (${err.type}). Ελέγξτε τον κωδικό δωματίου.`;
+      });
+    }
+
+    function leaveOnlineRoom() {
+      startSoloMode();
+    }
+
+    function sendToGuest(conn, payload) {
+      if (conn && conn.open) {
+        try { conn.send(payload); } catch (e) {}
+      }
+    }
+
+    function broadcastLobbyState() {
+      if (net.mode !== 'HOST') return;
+      renderLobbySeats();
+      net.guestConns.forEach(conn => {
+        sendToGuest(conn, {
+          type: 'LOBBY_STATE',
+          seats: net.seats,
+          roomId: net.roomId,
+          gameStarted: net.gameStarted
+        });
+      });
+    }
+
+    function handleGuestDisconnected(peerId) {
+      net.guestConns.delete(peerId);
+      let changed = false;
+      net.seats.forEach((seat, idx) => {
+        if (seat.peerId === peerId) {
+          seat.type = 'BOT';
+          seat.name = `Bot ${idx + 1} (Takeover)`;
+          seat.peerId = null;
+          changed = true;
+          setLog(`⚠️ Ο παίκτης αποσυνδέθηκε — τη θέση ${idx + 1} ανέλαβε Bot.`);
+        }
+      });
+      if (changed) {
+        broadcastLobbyState();
+        if (net.gameStarted) {
+          broadcastGameState();
+          if (state.phase !== 'ROUND_OVER' && net.seats[state.turn].type === 'BOT') {
+            setTimeout(() => executeBotTurn(state.turn), 800);
+          }
+        }
+      }
+    }
+
+    function requestSeatChange(targetSeatIdx) {
+      const nick = getLocalNickname();
+      if (net.mode === 'HOST') {
+        const target = net.seats[targetSeatIdx];
+        if (target.type === 'HUMAN' && target.peerId !== net.roomId) {
+          setLobbyFeedback('Αυτή η θέση είναι ήδη κατειλημμένη από άλλον παίκτη.');
+          return;
+        }
+        const oldIdx = net.mySeat;
+        net.seats[oldIdx] = { type: 'BOT', name: `Bot ${oldIdx + 1}`, peerId: null };
+        net.seats[targetSeatIdx] = { type: 'HUMAN', name: nick, peerId: net.roomId };
+        net.mySeat = targetSeatIdx;
+        broadcastLobbyState();
+      } else if (net.mode === 'GUEST' && net.hostConn) {
+        net.hostConn.send({ type: 'CLAIM_SEAT', seatIdx: targetSeatIdx, name: nick });
+      }
+    }
+
+    function hostStartMultiplayerGame() {
+      if (net.mode !== 'HOST') return;
+      const lobbyRule = document.getElementById('lobby-ruleset-select')?.value;
+      if (lobbyRule) {
+        ruleVariant = lobbyRule;
+        document.getElementById('ruleset-select').value = ruleVariant;
+      }
+      net.seats[net.mySeat].name = getLocalNickname();
+      net.gameStarted = true;
+      broadcastLobbyState();
+      closeLobbyModal();
+      startNewMatch();
+    }
+
+    function renderLobbySeats() {
+      const grid = document.getElementById('lobby-seats-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      const teamBadges = [
+        '<span class="text-[10px] font-bold text-emerald-400">Ομάδα Α (Συμπαίκτης Θέσης 3)</span>',
+        '<span class="text-[10px] font-bold text-rose-400">Ομάδα Β (Συμπαίκτης Θέσης 4)</span>',
+        '<span class="text-[10px] font-bold text-emerald-400">Ομάδα Α (Συμπαίκτης Θέσης 1)</span>',
+        '<span class="text-[10px] font-bold text-rose-400">Ομάδα Β (Συμπαίκτης Θέσης 2)</span>'
+      ];
+
+      net.seats.forEach((seat, idx) => {
+        const isMe = (idx === net.mySeat);
+        const isBot = (seat.type === 'BOT');
+        const card = document.createElement('div');
+        card.className = `p-3 rounded-xl border flex items-center justify-between gap-2 ${
+          isMe
+            ? 'bg-indigo-950/80 border-indigo-400'
+            : isBot
+              ? 'bg-slate-900/70 border-slate-700'
+              : 'bg-emerald-950/60 border-emerald-500/50'
+        }`;
+
+        card.innerHTML = `
+          <div>
+            <div class="text-xs font-extrabold text-white flex items-center gap-1.5">
+              <span>${isBot ? '🤖' : '👤'} ${seat.name}</span>
+              ${isMe ? '<span class="text-[10px] bg-indigo-500 text-white px-1.5 py-0.2 rounded">ΕΣΥ</span>' : ''}
+            </div>
+            <div class="mt-0.5">${teamBadges[idx]}</div>
+          </div>
+        `;
+
+        if (!isMe && isBot) {
+          const btn = document.createElement('button');
+          btn.className = 'bg-slate-800 hover:bg-indigo-600 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-600 transition';
+          btn.textContent = 'Κάθισε εδώ';
+          btn.onclick = () => requestSeatChange(idx);
+          card.appendChild(btn);
+        }
+
+        grid.appendChild(card);
+      });
+    }
+
+    function copyRoomInfo(mode) {
+      if (!net.roomId) return;
+      const url = `${window.location.origin}${window.location.pathname}?room=${net.roomId}`;
+      const textToCopy = mode === 'link' ? url : net.roomId;
+
+      const tempInput = document.createElement('input');
+      tempInput.value = textToCopy;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+
+      setLobbyFeedback(mode === 'link' ? 'Ο σύνδεσμος πρόσκλησης αντιγράφηκε!' : `Ο κωδικός ${net.roomId} αντιγράφηκε!`);
+    }
+
+    function setLobbyFeedback(msg) {
+      const el = document.getElementById('lobby-feedback-msg');
+      if (el) el.textContent = msg;
+    }
+
+    function updateNetworkBadge(label, dotClass) {
+      document.getElementById('net-status-btn-label').textContent = label;
+      const dot = document.getElementById('net-status-dot');
+      dot.className = `w-2 h-2 rounded-full ${dotClass}`;
+    }
+
+    // ============================================================================
+    // HOST MESSAGE ROUTING & AUTHORITATIVE VALIDATION
+    // ============================================================================
+
+    function handleHostReceivedMessage(conn, msg) {
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'HELLO_JOIN') {
+        const freeIdx = net.seats.findIndex(s => s.type === 'BOT');
+        if (freeIdx === -1) {
+          sendToGuest(conn, { type: 'ROOM_FULL' });
+          return;
+        }
+        net.seats[freeIdx] = {
+          type: 'HUMAN',
+          name: (msg.name || `Παίκτης ${freeIdx + 1}`).slice(0, 18),
+          peerId: conn.peer
+        };
+        setLog(`👤 Ο παίκτης ${net.seats[freeIdx].name} μπήκε στο δωμάτιο!`);
+        broadcastLobbyState();
+        if (net.gameStarted) broadcastGameState();
+        return;
+      }
+
+      if (msg.type === 'CLAIM_SEAT') {
+        const targetIdx = msg.seatIdx;
+        if (targetIdx < 0 || targetIdx > 3) return;
+        if (net.seats[targetIdx].type !== 'BOT') return;
+
+        const currentIdx = net.seats.findIndex(s => s.peerId === conn.peer);
+        if (currentIdx !== -1) {
+          net.seats[currentIdx] = { type: 'BOT', name: `Bot ${currentIdx + 1}`, peerId: null };
+        }
+        net.seats[targetIdx] = {
+          type: 'HUMAN',
+          name: (msg.name || `Παίκτης ${targetIdx + 1}`).slice(0, 18),
+          peerId: conn.peer
+        };
+        broadcastLobbyState();
+        if (net.gameStarted) broadcastGameState();
+        return;
+      }
+
+      if (msg.type === 'PLAYER_ACTION') {
+        const seatIdx = net.seats.findIndex(s => s.peerId === conn.peer);
+        if (seatIdx === -1) return;
+        processCanonicalAction(seatIdx, msg.action);
+      }
+    }
+
+    function handleGuestReceivedMessage(msg) {
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'ROOM_FULL') {
+        setLobbyFeedback('Το τραπέζι είναι γεμάτο (4/4 παίκτες).');
+        return;
+      }
+
+      if (msg.type === 'LOBBY_STATE') {
+        net.seats = msg.seats;
+        if (net.peer) {
+          const foundIdx = net.seats.findIndex(s => s.peerId === net.peer.id);
+          if (foundIdx !== -1) net.mySeat = foundIdx;
+        }
+        net.gameStarted = msg.gameStarted;
+        renderLobbySeats();
+        if (msg.gameStarted) {
+          closeLobbyModal();
+        }
+        return;
+      }
+
+      if (msg.type === 'STATE_SNAPSHOT') {
+        applyGuestSnapshot(msg.snapshot);
+      }
+
+      if (msg.type === 'TOAST_MSG') {
+        showToast(msg.text);
+      }
+    }
+
+    function buildProjectedSnapshotForSeat(targetSeat) {
+      const myTeam = getTeamOfPlayer(targetSeat);
+      const oppTeam = myTeam === 'us' ? 'them' : 'us';
+
+      const rotatedHands = [0, 1, 2, 3].map(rel => {
+        const cSeat = (targetSeat + rel) % 4;
+        if (rel === 0) {
+          return state.hands[cSeat];
+        }
+        return state.hands[cSeat].map(() => ({ hidden: true }));
+      });
+
+      const rotatedSeats = [0, 1, 2, 3].map(rel => {
+        const cSeat = (targetSeat + rel) % 4;
+        return net.seats[cSeat];
+      });
+
+      return {
+        mySeat: targetSeat,
+        ruleVariant,
+        targetScore,
+        roundNumber,
+        matchScores: {
+          us: matchScores[myTeam],
+          them: matchScores[oppTeam]
+        },
+        stockCount: state.stock.length,
+        discard: state.discard,
+        pozzettiCounts: [state.pozzetti[0].length, state.pozzetti[1].length],
+        pozzettoTaken: {
+          us: state.pozzettoTaken[myTeam],
+          them: state.pozzettoTaken[oppTeam]
+        },
+        hands: rotatedHands,
+        rotatedSeats,
+        melds: {
+          us: state.melds[myTeam],
+          them: state.melds[oppTeam]
+        },
+        turn: (state.turn - targetSeat + 4) % 4,
+        phase: state.phase,
+        forbiddenDiscardCardId: (state.turn === targetSeat) ? state.forbiddenDiscardCardId : null,
+        lastLog: document.getElementById('last-action-log').textContent,
+        roundModalData: lastRoundModalData
+          ? {
+              ...lastRoundModalData,
+              usBreakdown: lastRoundModalData.raw[myTeam],
+              themBreakdown: lastRoundModalData.raw[oppTeam],
+              usMatchTotal: matchScores[myTeam],
+              themMatchTotal: matchScores[oppTeam]
+            }
+          : null
+      };
+    }
+
+    function broadcastGameState() {
+      if (net.mode !== 'HOST') return;
+      net.seats.forEach((seat, cSeat) => {
+        if (seat.type === 'HUMAN' && seat.peerId && seat.peerId !== net.roomId) {
+          const conn = net.guestConns.get(seat.peerId);
+          if (conn && conn.open) {
+            const snapshot = buildProjectedSnapshotForSeat(cSeat);
+            sendToGuest(conn, { type: 'STATE_SNAPSHOT', snapshot });
+          }
+        }
+      });
+    }
+
+    function applyGuestSnapshot(snap) {
+      net.mySeat = snap.mySeat;
+      if (snap.ruleVariant) {
+        ruleVariant = snap.ruleVariant;
+        document.getElementById('ruleset-select').value = ruleVariant;
+        const lobbySel = document.getElementById('lobby-ruleset-select');
+        if (lobbySel) lobbySel.value = ruleVariant;
+      }
+      targetScore = snap.targetScore;
+      roundNumber = snap.roundNumber;
+      matchScores = snap.matchScores;
+
+      state.stock = new Array(snap.stockCount).fill({ hidden: true });
+      state.discard = snap.discard;
+      state.pozzetti = [
+        new Array(snap.pozzettiCounts[0]).fill({ hidden: true }),
+        new Array(snap.pozzettiCounts[1]).fill({ hidden: true })
+      ];
+      state.pozzettoTaken = snap.pozzettoTaken;
+      state.hands = snap.hands;
+      if (handSortMode && state.hands[0]) {
+        sortHandArray(state.hands[0], handSortMode);
+      }
+      state.melds = snap.melds;
+      state.turn = snap.turn;
+      state.phase = snap.phase;
+      state.forbiddenDiscardCardId = snap.forbiddenDiscardCardId;
+
+      net.projectedSeats = snap.rotatedSeats;
+
+      if (snap.lastLog) {
+        setLog(snap.lastLog);
+      }
+
+      if (snap.phase === 'ROUND_OVER' && snap.roundModalData) {
+        renderRoundSummaryModal(
+          snap.roundModalData.closerText,
+          snap.roundModalData.matchFinished,
+          snap.roundModalData.usBreakdown,
+          snap.roundModalData.themBreakdown,
+          snap.roundModalData.usMatchTotal,
+          snap.roundModalData.themMatchTotal,
+          false
+        );
+      } else {
+        document.getElementById('round-modal').classList.add('hidden');
+      }
+
+      updateUI();
+    }
+
+    // ============================================================================
+    // 1. DECK CREATION, SHUFFLING & DEALING
+    // ============================================================================
+
+    function createDeck() {
+      const deck = [];
+      let uid = 1;
+      for (let d = 0; d < 2; d++) {
+        for (const suit of SUITS) {
+          for (let rank = 1; rank <= 13; rank++) {
+            deck.push({
+              id: `c_${uid++}`,
+              suit,
+              rank,
+              isJoker: false
+            });
+          }
+        }
+        deck.push({ id: `c_${uid++}`, suit: 'joker', rank: 0, isJoker: true });
+        deck.push({ id: `c_${uid++}`, suit: 'joker', rank: 0, isJoker: true });
+      }
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      return deck;
+    }
+
+    function startNewMatch() {
+      if (net.mode === 'GUEST') {
+        showToast('Μόνο ο Host μπορεί να ξεκινήσει νέο αγώνα.');
+        return;
+      }
+      matchScores = { us: 0, them: 0 };
+      roundNumber = 1;
+      lastRoundModalData = null;
+      startRound();
+    }
+
+    function requestNewMatch() {
+      if (net.mode === 'GUEST') {
+        showToast('Μόνο ο Host του δωματίου μπορεί να πατήσει Νέο Παιχνίδι.');
+        return;
+      }
+      startNewMatch();
+    }
+
+    function changeTargetScore() {
+      if (net.mode === 'GUEST') return;
+      const val = parseInt(document.getElementById('game-mode-select').value, 10);
+      targetScore = val;
+      document.getElementById('target-score-label').textContent =
+        val === 1 ? 'Μονή Παρτίδα' : `${val.toLocaleString('el-GR')} πόντοι`;
+      startNewMatch();
+    }
+
+    function syncLobbyRulesetSelect() {
+      const lobbySel = document.getElementById('lobby-ruleset-select');
+      const headerSel = document.getElementById('ruleset-select');
+      if (lobbySel && headerSel) {
+        headerSel.value = lobbySel.value;
+      }
+    }
+
+    function changeRuleVariant() {
+      if (net.mode === 'GUEST') {
+        document.getElementById('ruleset-select').value = ruleVariant;
+        showToast('Μόνο ο Host μπορεί να αλλάξει την παραλλαγή κανόνων.');
+        return;
+      }
+      const val = document.getElementById('ruleset-select').value;
+      ruleVariant = val;
+      const lobbySel = document.getElementById('lobby-ruleset-select');
+      if (lobbySel) lobbySel.value = val;
+      startNewMatch();
+    }
+
+    function startRound() {
+      const deck = createDeck();
+      state.hands = [[], [], [], []];
+      for (let i = 0; i < 11; i++) {
+        for (let p = 0; p < 4; p++) {
+          state.hands[p].push(deck.pop());
+        }
+      }
+      state.pozzetti = [
+        deck.splice(0, 11),
+        deck.splice(0, 11)
+      ];
+      state.pozzettoTaken = { us: false, them: false };
+      state.melds = { us: [], them: [] };
+      state.discard = [deck.pop()];
+      state.stock = deck;
+      state.turn = 0;
+      state.phase = 'DRAW';
+      state.selectedCardIds.clear();
+      state.forbiddenDiscardCardId = null;
+      state.roundEndedBy = null;
+      lastRoundModalData = null;
+
+      if (handSortMode) {
+        sortHandArray(state.hands[net.mySeat], handSortMode);
+      }
+      document.getElementById('round-modal').classList.add('hidden');
+      setLog(`Γύρος ${roundNumber}: Μοιράστηκαν 11 φύλλα & 2 Ποτζέτι. Ξεκινά ο ${getPlayerDisplayName(0)}!`);
+      syncAndRender();
+
+      if (net.seats[0].type === 'BOT') {
+        setTimeout(() => executeBotTurn(0), 900);
+      }
+    }
+
+    function syncAndRender() {
+      updateUI();
+      if (net.mode === 'HOST') {
+        broadcastGameState();
+      }
+    }
+
+    // ============================================================================
+    // 2. CARD HELPERS, VALUES & INTERNATIONAL BURRACO SEQUENCE VALIDATION
+    // ============================================================================
+
+    function isWildcard(card) {
+      return card.isJoker || card.rank === 2;
+    }
+
+    function getCardPoints(card) {
+      if (card.isJoker) return 30;
+      if (card.rank === 2) return 20;
+      if (card.rank === 1) return 15;
+      if (card.rank >= 8 && card.rank <= 13) return 10;
+      return 5;
+    }
+
+    function getRankLabel(rank, isJoker) {
+      if (isJoker) return 'JOKER';
+      if (rank === 1) return 'A';
+      if (rank === 11) return 'J';
+      if (rank === 12) return 'Q';
+      if (rank === 13) return 'K';
+      return String(rank);
+    }
+
+    function formatCardShort(card) {
+      if (card.isJoker) return '★JOKER';
+      return `${getRankLabel(card.rank, false)}${SUIT_SYMBOLS[card.suit]}`;
+    }
+
+    function getTeamOfPlayer(playerIdx) {
+      return (playerIdx === 0 || playerIdx === 2) ? 'us' : 'them';
+    }
+
+    /**
+     * Validates a set of cards according to active ruleVariant:
+     * - INTERNATIONAL (FIBUR): Strictly sequences (runs) of the same suit.
+     * - GREEK: Both sequences (runs) AND groups/sets of 3+ same-rank cards (e.g. 8♠-8♥-8♦).
+     */
+    function validateAndOrderMeld(cards) {
+      if (!cards || cards.length < 3 || cards.length > 14) {
+        return { valid: false };
+      }
+
+      // 1. Check if valid sequence (run)
+      const seqResult = validateAndOrderSequence(cards);
+      if (seqResult.valid) {
+        return { ...seqResult, meldKind: 'sequence' };
+      }
+
+      // 2. If Greek Biriba rules are active, check if valid group/set of same-rank cards
+      if (ruleVariant === 'GREEK') {
+        const grpResult = validateAndOrderGroup(cards);
+        if (grpResult.valid) {
+          return { ...grpResult, meldKind: 'group' };
+        }
+      }
+
+      return { valid: false };
+    }
+
+    /**
+     * Validates a group/set (γκρούπα) for Greek Biriba:
+     * - 3 to 9 cards (up to 8 natural cards of the same rank from 2 decks + max 1 wildcard).
+     * - All non-wildcard cards must share the exact same rank (cannot make a group of 2s or Jokers).
+     * - Max 1 wildcard (either a 2 or a Joker).
+     */
+    function validateAndOrderGroup(cards) {
+      if (!cards || cards.length < 3 || cards.length > 9) {
+        return { valid: false };
+      }
+
+      const wilds = cards.filter(c => isWildcard(c));
+      const regulars = cards.filter(c => !isWildcard(c));
+
+      if (wilds.length > 1 || regulars.length < 2) {
+        return { valid: false };
+      }
+
+      const targetRank = regulars[0].rank;
+      if (!regulars.every(c => c.rank === targetRank)) {
+        return { valid: false };
+      }
+
+      const orderedRegulars = [...regulars].sort((a, b) => SUIT_ORDER[a.suit] - SUIT_ORDER[b.suit]);
+      const orderedCards = [...orderedRegulars, ...wilds];
+
+      let burracoType = null;
+      if (orderedCards.length >= 7) {
+        if (wilds.length === 0) {
+          burracoType = 'clean';
+        } else if (orderedRegulars.length >= 7) {
+          burracoType = 'semi';
+        } else {
+          burracoType = 'dirty';
+        }
+      }
+
+      return {
+        valid: true,
+        suit: 'group',
+        orderedCards,
+        burracoType
+      };
+    }
+
+    function validateAndOrderSequence(cards) {
+      if (!cards || cards.length < 3 || cards.length > 14) {
+        return { valid: false };
+      }
+
+      const jokers = cards.filter(c => c.isJoker);
+      const twos = cards.filter(c => !c.isJoker && c.rank === 2);
+      const regulars = cards.filter(c => !c.isJoker && c.rank !== 2);
+
+      if (regulars.length === 0) {
+        return { valid: false };
+      }
+
+      const suit = regulars[0].suit;
+      if (!regulars.every(c => c.suit === suit)) {
+        return { valid: false };
+      }
+
+      const totalWildPool = jokers.length + twos.length;
+      if (totalWildPool > 2) {
+        return { valid: false };
+      }
+
+      const aceModes = regulars.some(c => c.rank === 1) ? [1, 14] : [1];
+      let bestSolution = null;
+
+      for (const aceVal of aceModes) {
+        const regRanks = regulars.map(c => (c.rank === 1 ? aceVal : c.rank));
+        const uniqueRanks = new Set(regRanks);
+        if (uniqueRanks.size !== regRanks.length) continue;
+
+        const minR = Math.min(...regRanks);
+        const maxR = Math.max(...regRanks);
+        const len = cards.length;
+
+        // Pure run with zero wildcards (e.g. 4♠-5♠-6♠-7♠)
+        if (totalWildPool === 0) {
+          if (maxR - minR === len - 1) {
+            const ordered = buildOrderedRun(minR, maxR, regulars, aceVal, {});
+            const burracoType = ordered.length >= 7 ? 'clean' : null;
+            return { valid: true, suit, orderedCards: ordered, burracoType };
+          }
+          continue;
+        }
+
+        const minPossibleStart = Math.max(1, maxR - len + 1);
+        const maxPossibleStart = Math.min(minR, 14 - len + 1);
+
+        for (let start = minPossibleStart; start <= maxPossibleStart; start++) {
+          const end = start + len - 1;
+          const missingRanks = [];
+          for (let r = start; r <= end; r++) {
+            if (!uniqueRanks.has(r)) {
+              missingRanks.push(r);
+            }
+          }
+
+          if (missingRanks.length !== totalWildPool) continue;
+
+          if (totalWildPool === 1) {
+            const wildCard = jokers[0] || twos[0];
+            const isNaturalTwo = (!wildCard.isJoker && wildCard.suit === suit && missingRanks[0] === 2);
+            const ordered = buildOrderedRun(start, end, regulars, aceVal, { [missingRanks[0]]: wildCard });
+            const burracoType = classifyBurraco(ordered, suit, start, isNaturalTwo ? [] : missingRanks);
+            const candidate = { valid: true, suit, orderedCards: ordered, burracoType };
+
+            if (!bestSolution || burracoScoreRank(candidate.burracoType) > burracoScoreRank(bestSolution.burracoType)) {
+              bestSolution = candidate;
+            }
+          } else if (totalWildPool === 2) {
+            if (!missingRanks.includes(2)) continue;
+            const naturalTwoIdx = twos.findIndex(c => c.suit === suit);
+            if (naturalTwoIdx === -1) continue;
+
+            const naturalTwoCard = twos[naturalTwoIdx];
+            const otherWildCard = jokers.length > 0 ? jokers[0] : twos[1 - naturalTwoIdx];
+            const otherMissingRank = missingRanks.find(r => r !== 2);
+
+            const slotMap = {
+              2: naturalTwoCard,
+              [otherMissingRank]: otherWildCard
+            };
+            const ordered = buildOrderedRun(start, end, regulars, aceVal, slotMap);
+            const burracoType = classifyBurraco(ordered, suit, start, [otherMissingRank]);
+            const candidate = { valid: true, suit, orderedCards: ordered, burracoType };
+
+            if (!bestSolution || burracoScoreRank(candidate.burracoType) > burracoScoreRank(bestSolution.burracoType)) {
+              bestSolution = candidate;
+            }
+          }
+        }
+      }
+
+      return bestSolution || { valid: false };
+    }
+
+    function buildOrderedRun(start, end, regulars, aceVal, wildSlotMap) {
+      const regByRank = new Map();
+      for (const c of regulars) {
+        const eff = c.rank === 1 ? aceVal : c.rank;
+        regByRank.set(eff, c);
+      }
+      const result = [];
+      for (let r = start; r <= end; r++) {
+        if (regByRank.has(r)) {
+          result.push(regByRank.get(r));
+        } else {
+          result.push(wildSlotMap[r]);
+        }
+      }
+      return result;
+    }
+
+    function classifyBurraco(orderedCards, suit, startRank, artificialWildRanks) {
+      if (orderedCards.length < 7) return null;
+      if (artificialWildRanks.length === 0) return 'clean';
+
+      const wildPos = artificialWildRanks[0] - startRank;
+      const leftCleanCount = wildPos;
+      const rightCleanCount = orderedCards.length - 1 - wildPos;
+      if (leftCleanCount >= 7 || rightCleanCount >= 7) {
+        return 'semi';
+      }
+      return 'dirty';
+    }
+
+    function burracoScoreRank(type) {
+      if (type === 'clean') return 3;
+      if (type === 'semi') return 2;
+      if (type === 'dirty') return 1;
+      return 0;
+    }
+
+    // ============================================================================
+    // 3. POZZETTO & CLOSING RULES ENFORCEMENT
+    // ============================================================================
+
+    function teamHasBurraco(team) {
+      return state.melds[team].some(m => m.cards.length >= 7);
+    }
+
+    function handleEmptyHandCheck(playerIdx, viaDiscard) {
+      const hand = state.hands[playerIdx];
+      if (hand.length > 0) return false;
+
+      const team = getTeamOfPlayer(playerIdx);
+
+      if (!state.pozzettoTaken[team]) {
+        const poz = state.pozzetti[0].length > 0 ? state.pozzetti[0] : state.pozzetti[1];
+        if (poz && poz.length > 0) {
+          state.hands[playerIdx].push(...poz.splice(0, poz.length));
+          state.pozzettoTaken[team] = true;
+          if (playerIdx === net.mySeat && handSortMode) {
+            sortHandArray(state.hands[playerIdx], handSortMode);
+          }
+          const modeText = viaDiscard ? 'με πέταμα (θα παίξει στον επόμενο γύρο)' : 'απευθείας (al volo)!';
+          setLog(`🎉 ${getPlayerDisplayName(playerIdx)} πήρε το Ποτζέτο ${modeText}`);
+          return false;
+        }
+      }
+
+      if (state.pozzettoTaken[team] && teamHasBurraco(team)) {
+        if (viaDiscard) {
+          state.roundEndedBy = { playerIdx, team };
+          finishRound();
+          return true;
+        }
+      }
+
+      return false;
+    }
+
+    function canPlayerEmptyHand(playerIdx, isFinalDiscardAction, discardedCard = null) {
+      const team = getTeamOfPlayer(playerIdx);
+
+      if (!state.pozzettoTaken[team]) {
+        return true;
+      }
+
+      if (!teamHasBurraco(team)) {
+        return false;
+      }
+
+      if (!isFinalDiscardAction) {
+        return false;
+      }
+
+      if (discardedCard && isWildcard(discardedCard)) {
+        return false;
+      }
+
+      return true;
+    }
+
+    // ============================================================================
+    // 4. UNIFIED CANONICAL ACTION DISPATCHER (HOST / SOLO / GUEST)
+    // ============================================================================
+
+    function dispatchLocalAction(action) {
+      if (net.mode === 'GUEST') {
+        if (net.hostConn && net.hostConn.open) {
+          net.hostConn.send({ type: 'PLAYER_ACTION', action });
+        } else {
+          showToast('Δεν είστε συνδεδεμένοι με τον Host.');
+        }
+        return;
+      }
+      processCanonicalAction(net.mySeat, action);
+    }
+
+    function sendFeedbackToActor(seatIdx, msg) {
+      if (seatIdx === net.mySeat) {
+        showToast(msg);
+      } else if (net.mode === 'HOST') {
+        const peerId = net.seats[seatIdx]?.peerId;
+        const conn = peerId ? net.guestConns.get(peerId) : null;
+        if (conn) sendToGuest(conn, { type: 'TOAST_MSG', text: msg });
+      }
+    }
+
+    function processCanonicalAction(seatIdx, action) {
+      if (state.turn !== seatIdx || state.phase === 'ROUND_OVER') return;
+      const team = getTeamOfPlayer(seatIdx);
+      const hand = state.hands[seatIdx];
+
+      if (action.type === 'DRAW_STOCK') {
+        if (state.phase !== 'DRAW') return;
+        if (state.stock.length === 0) {
+          finishRound(true);
+          return;
+        }
+        const card = state.stock.pop();
+        hand.push(card);
+        if (seatIdx === net.mySeat && handSortMode) {
+          sortHandArray(hand, handSortMode);
+        }
+        state.phase = 'PLAY';
+        state.forbiddenDiscardCardId = null;
+        setLog(`${getPlayerDisplayName(seatIdx)} τράβηξε φύλλο από τη Μάνα.`);
+        syncAndRender();
+        return;
+      }
+
+      if (action.type === 'DRAW_DISCARD') {
+        if (state.phase !== 'DRAW' || state.discard.length === 0) return;
+        const isSingleCard = state.discard.length === 1;
+        const singleCardId = isSingleCard ? state.discard[0].id : null;
+        const takenCount = state.discard.length;
+
+        hand.push(...state.discard.splice(0, takenCount));
+        if (seatIdx === net.mySeat && handSortMode) {
+          sortHandArray(hand, handSortMode);
+        }
+        state.phase = 'PLAY';
+        state.forbiddenDiscardCardId = isSingleCard ? singleCardId : null;
+        setLog(`${getPlayerDisplayName(seatIdx)} πήρε ${takenCount} φύλλο/α από τον Σωρό.`);
+        syncAndRender();
+        return;
+      }
+
+      if (action.type === 'CREATE_MELD') {
+        if (state.phase !== 'PLAY') return;
+        const idSet = new Set(action.cardIds || []);
+        const selected = hand.filter(c => idSet.has(c.id));
+        if (selected.length < 3) {
+          sendFeedbackToActor(seatIdx, 'Επίλεξε τουλάχιστον 3 φύλλα για να κατεβάσεις συνδυασμό.');
+          return;
+        }
+
+        const validation = validateAndOrderMeld(selected);
+        if (!validation.valid) {
+          const errMsg = ruleVariant === 'GREEK'
+            ? 'Μη έγκυρος συνδυασμός! Απαιτείται σερί ίδιου χρώματος ή γκρούπα ίδιων φύλλων (3+ φύλλα, έως 1 μπαλαντέρ).'
+            : 'Μη έγκυρο σερί! Απαιτούνται συνεχόμενα φύλλα ίδιας φυλής (μέχρι 1 μπαλαντέρ).';
+          sendFeedbackToActor(seatIdx, errMsg);
+          return;
+        }
+
+        const remainingCount = hand.length - selected.length;
+        if (remainingCount === 0 && !canPlayerEmptyHand(seatIdx, false)) {
+          sendFeedbackToActor(seatIdx, 'Δεν μπορείς να αδειάσεις τώρα! Χρειάζεσαι Μπιρίμπα και 1 φύλλο για πέταμα κλεισίματος.');
+          return;
+        }
+
+        state.hands[seatIdx] = hand.filter(c => !idSet.has(c.id));
+        if (seatIdx === net.mySeat) state.selectedCardIds.clear();
+
+        state.melds[team].push({
+          id: `m_${Date.now()}_${Math.random()}`,
+          suit: validation.suit,
+          meldKind: validation.meldKind || 'sequence',
+          cards: validation.orderedCards,
+          burracoType: validation.burracoType
+        });
+
+        const kindLabel = validation.meldKind === 'group' ? 'γκρούπα' : 'σερί';
+        setLog(`${getPlayerDisplayName(seatIdx)} κατέβασε ${kindLabel} (${validation.orderedCards.map(formatCardShort).join('-')}).`);
+        handleEmptyHandCheck(seatIdx, false);
+        syncAndRender();
+        return;
+      }
+
+      if (action.type === 'ADD_TO_MELD') {
+        if (state.phase !== 'PLAY') return;
+        const idSet = new Set(action.cardIds || []);
+        const selected = hand.filter(c => idSet.has(c.id));
+        if (selected.length === 0) {
+          sendFeedbackToActor(seatIdx, 'Επίλεξε πρώτα φύλλα από το χέρι σου για να τα προσθέσεις στον συνδυασμό.');
+          return;
+        }
+
+        const targetMeld = state.melds[team][action.meldIndex];
+        if (!targetMeld) return;
+
+        const combined = [...targetMeld.cards, ...selected];
+        const validation = validateAndOrderMeld(combined);
+        if (!validation.valid) {
+          sendFeedbackToActor(seatIdx, 'Τα επιλεγμένα φύλλα δεν ταιριάζουν σε αυτόν τον συνδυασμό!');
+          return;
+        }
+
+        const remainingCount = hand.length - selected.length;
+        if (remainingCount === 0 && !canPlayerEmptyHand(seatIdx, false)) {
+          sendFeedbackToActor(seatIdx, 'Δεν μπορείς να μείνεις χωρίς φύλλο για πέταμα κλεισίματος!');
+          return;
+        }
+
+        state.hands[seatIdx] = hand.filter(c => !idSet.has(c.id));
+        if (seatIdx === net.mySeat) state.selectedCardIds.clear();
+
+        targetMeld.cards = validation.orderedCards;
+        targetMeld.burracoType = validation.burracoType;
+        if (validation.meldKind) targetMeld.meldKind = validation.meldKind;
+
+        setLog(`${getPlayerDisplayName(seatIdx)} πρόσθεσε ${selected.length} φύλλο/α σε συνδυασμό.`);
+        handleEmptyHandCheck(seatIdx, false);
+        syncAndRender();
+        return;
+      }
+
+      if (action.type === 'DISCARD') {
+        if (state.phase !== 'PLAY') return;
+        const card = hand.find(c => c.id === action.cardId);
+        if (!card) return;
+
+        if (state.forbiddenDiscardCardId && card.id === state.forbiddenDiscardCardId) {
+          sendFeedbackToActor(seatIdx, 'Κανόνας 1 φύλλου: Δεν επιτρέπεται να ξαναπετάξεις το μοναδικό φύλλο που μόλις πήρες από κάτω!');
+          return;
+        }
+
+        if (hand.length === 1) {
+          if (!canPlayerEmptyHand(seatIdx, true, card)) {
+            if (isWildcard(card)) {
+              sendFeedbackToActor(seatIdx, 'Απαγορεύεται να κλείσεις πετώντας μπαλαντέρ (2 ή Τζόκερ)!');
+            } else {
+              sendFeedbackToActor(seatIdx, 'Δεν μπορείς να κλείσεις ακόμα! Απαιτείται Ποτζέτο και τουλάχιστον 1 Μπιρίμπα (7+ φύλλα).');
+            }
+            return;
+          }
+        }
+
+        state.hands[seatIdx] = hand.filter(c => c.id !== card.id);
+        if (seatIdx === net.mySeat) state.selectedCardIds.clear();
+
+        state.discard.push(card);
+        state.forbiddenDiscardCardId = null;
+
+        setLog(`${getPlayerDisplayName(seatIdx)} πέταξε ${formatCardShort(card)}.`);
+
+        const roundFinished = handleEmptyHandCheck(seatIdx, true);
+        if (!roundFinished) {
+          advanceTurn();
+        } else {
+          syncAndRender();
+        }
+      }
+    }
+
+    // ============================================================================
+    // UI CLICK HANDLERS FOR LOCAL HUMAN PLAYER
+    // ============================================================================
+
+    function isMyTurn() {
+      if (net.mode === 'GUEST') return state.turn === 0;
+      return state.turn === net.mySeat;
+    }
+
+    function getLocalHand() {
+      if (net.mode === 'GUEST') return state.hands[0];
+      return state.hands[net.mySeat];
+    }
+
+    function humanDrawStock() {
+      if (!isMyTurn() || state.phase !== 'DRAW') return;
+      dispatchLocalAction({ type: 'DRAW_STOCK' });
+    }
+
+    function humanTakeDiscard() {
+      if (!isMyTurn() || state.phase !== 'DRAW' || state.discard.length === 0) return;
+      dispatchLocalAction({ type: 'DRAW_DISCARD' });
+    }
+
+    function toggleSelectCard(cardId) {
+      if (state.selectedCardIds.has(cardId)) {
+        state.selectedCardIds.delete(cardId);
+      } else {
+        state.selectedCardIds.add(cardId);
+      }
+      updateUI();
+    }
+
+    function clearSelectedCards() {
+      state.selectedCardIds.clear();
+      updateUI();
+    }
+
+    function humanCreateMeld() {
+      if (!isMyTurn() || state.phase !== 'PLAY') return;
+      const cardIds = Array.from(state.selectedCardIds);
+      if (cardIds.length < 3) {
+        showToast('Επίλεξε τουλάχιστον 3 φύλλα για να κατεβάσεις σερί.');
+        return;
+      }
+      dispatchLocalAction({ type: 'CREATE_MELD', cardIds });
+    }
+
+    function humanAddToMeld(meldIndex) {
+      if (!isMyTurn() || state.phase !== 'PLAY') return;
+      const cardIds = Array.from(state.selectedCardIds);
+      if (cardIds.length === 0) {
+        showToast('Επίλεξε πρώτα φύλλα από το χέρι σου για να τα προσθέσεις στο σερί.');
+        return;
+      }
+      dispatchLocalAction({ type: 'ADD_TO_MELD', meldIndex, cardIds });
+    }
+
+    function humanDiscardSelected() {
+      if (!isMyTurn() || state.phase !== 'PLAY') return;
+      if (state.selectedCardIds.size !== 1) {
+        showToast('Επίλεξε ακριβώς 1 φύλλο για να πετάξεις στον Σωρό.');
+        return;
+      }
+      const [cardId] = Array.from(state.selectedCardIds);
+      dispatchLocalAction({ type: 'DISCARD', cardId });
+    }
+
+    function sortHumanHand(mode) {
+      handSortMode = mode;
+      const hand = getLocalHand();
+      sortHandArray(hand, mode);
+      updateSortButtonsUI();
+      updateUI();
+    }
+
+    function updateSortButtonsUI() {
+      const suitBtn = document.getElementById('btn-sort-suit');
+      const rankBtn = document.getElementById('btn-sort-rank');
+      if (!suitBtn || !rankBtn) return;
+
+      const activeClass = 'bg-indigo-600 text-white ring-1 ring-indigo-300 text-xs font-bold px-2.5 py-1.5 rounded-lg border border-indigo-400 transition';
+      const inactiveClass = 'bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-600 transition';
+
+      suitBtn.className = handSortMode === 'suit' ? activeClass : inactiveClass;
+      suitBtn.textContent = handSortMode === 'suit' ? 'Ταξινόμηση: Χρώμα ✓' : 'Ταξινόμηση: Χρώμα';
+
+      rankBtn.className = handSortMode === 'rank' ? activeClass : inactiveClass;
+      rankBtn.textContent = handSortMode === 'rank' ? 'Ταξινόμηση: Αξία ✓' : 'Ταξινόμηση: Αξία';
+    }
+
+    function sortHandArray(hand, mode) {
+      if (mode === 'suit') {
+        hand.sort((a, b) => {
+          if (a.isJoker !== b.isJoker) return a.isJoker ? 1 : -1;
+          if (a.suit !== b.suit) return SUIT_ORDER[a.suit] - SUIT_ORDER[b.suit];
+          return a.rank - b.rank;
+        });
+      } else {
+        hand.sort((a, b) => {
+          if (a.isJoker !== b.isJoker) return a.isJoker ? 1 : -1;
+          if (a.rank !== b.rank) return a.rank - b.rank;
+          return SUIT_ORDER[a.suit] - SUIT_ORDER[b.suit];
+        });
+      }
+    }
+
+    // ============================================================================
+    // 5. STRATEGIC BOT AI ENGINE
+    // ============================================================================
+
+    function advanceTurn() {
+      if (state.phase === 'ROUND_OVER') return;
+      state.turn = (state.turn + 1) % 4;
+      state.phase = 'DRAW';
+      state.selectedCardIds.clear();
+      state.forbiddenDiscardCardId = null;
+      syncAndRender();
+
+      if (net.seats[state.turn].type === 'BOT') {
+        setTimeout(() => executeBotTurn(state.turn), 850);
+      }
+    }
+
+    function executeBotTurn(botIdx) {
+      if (state.turn !== botIdx || state.phase === 'ROUND_OVER') return;
+      if (net.seats[botIdx].type !== 'BOT') return;
+
+      const hand = state.hands[botIdx];
+
+      let tookDiscard = false;
+      let forbiddenId = null;
+
+      if (state.discard.length > 0) {
+        const discardScore = evaluateDiscardPickupForBot(botIdx);
+        if (discardScore > 0) {
+          if (state.discard.length === 1) {
+            forbiddenId = state.discard[0].id;
+          }
+          const count = state.discard.length;
+          hand.push(...state.discard.splice(0, count));
+          tookDiscard = true;
+          setLog(`${getPlayerDisplayName(botIdx)} πήρε τον Σωρό (${count} φύλλα).`);
+        }
+      }
+
+      if (!tookDiscard) {
+        if (state.stock.length === 0) {
+          finishRound(true);
+          return;
+        }
+        hand.push(state.stock.pop());
+        setLog(`${getPlayerDisplayName(botIdx)} τράβηξε από τη Μάνα.`);
+      }
+
+      state.phase = 'PLAY';
+      syncAndRender();
+
+      setTimeout(() => {
+        if (state.phase === 'ROUND_OVER') return;
+        botPerformMelds(botIdx);
+        syncAndRender();
+
+        setTimeout(() => {
+          if (state.phase === 'ROUND_OVER') return;
+          botPerformDiscard(botIdx, forbiddenId);
+        }, 650);
+      }, 650);
+    }
+
+    function evaluateDiscardPickupForBot(botIdx) {
+      const team = getTeamOfPlayer(botIdx);
+      const hand = state.hands[botIdx];
+      const discardCards = state.discard;
+
+      let immediateUtility = 0;
+
+      for (const meld of state.melds[team]) {
+        for (const dc of discardCards) {
+          const check = validateAndOrderMeld([...meld.cards, dc]);
+          if (check.valid) {
+            immediateUtility += (meld.cards.length === 6) ? 140 : 45;
+          }
+        }
+      }
+
+      const combined = [...hand, ...discardCards];
+      const newMelds = findBestNewMeldsInHand(combined);
+      for (const nm of newMelds) {
+        const usesDiscard = nm.cards.some(c => discardCards.some(dc => dc.id === c.id));
+        if (usesDiscard) {
+          immediateUtility += (nm.cards.length >= 7) ? 160 : 50;
+        }
+      }
+
+      const penaltyForExtraCards = Math.max(0, discardCards.length - 1) * 14;
+      return immediateUtility - penaltyForExtraCards;
+    }
+
+    function findBestNewMeldsInHand(hand) {
+      const found = [];
+      const wilds = hand.filter(c => isWildcard(c));
+
+      for (const suit of SUITS) {
+        const suitCards = hand
+          .filter(c => !c.isJoker && c.suit === suit && c.rank !== 2)
+          .sort((a, b) => a.rank - b.rank);
+
+        const uniqueByRank = [];
+        const seen = new Set();
+        for (const c of suitCards) {
+          if (!seen.has(c.rank)) {
+            seen.add(c.rank);
+            uniqueByRank.push(c);
+          }
+        }
+
+        if (uniqueByRank.length >= 3) {
+          let run = [uniqueByRank[0]];
+          for (let i = 1; i < uniqueByRank.length; i++) {
+            if (uniqueByRank[i].rank === run[run.length - 1].rank + 1) {
+              run.push(uniqueByRank[i]);
+            } else {
+              if (run.length >= 3) {
+                const v = validateAndOrderSequence(run);
+                if (v.valid) found.push({ cards: run, orderedCards: v.orderedCards, suit, burracoType: v.burracoType });
+              }
+              run = [uniqueByRank[i]];
+            }
+          }
+          if (run.length >= 3) {
+            const v = validateAndOrderSequence(run);
+            if (v.valid) found.push({ cards: run, orderedCards: v.orderedCards, suit, burracoType: v.burracoType });
+          }
+        }
+
+        if (uniqueByRank.length >= 2 && wilds.length > 0 && hand.length >= 6) {
+          for (let i = 0; i < uniqueByRank.length - 1; i++) {
+            const diff = uniqueByRank[i + 1].rank - uniqueByRank[i].rank;
+            if (diff === 1 || diff === 2) {
+              const trial = [uniqueByRank[i], uniqueByRank[i + 1], wilds[0]];
+              const v = validateAndOrderSequence(trial);
+              if (v.valid) {
+                found.push({ cards: trial, orderedCards: v.orderedCards, suit, meldKind: 'sequence', burracoType: v.burracoType });
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      // If Greek Biriba rules are enabled, also search for 3+ same-rank groups
+      if (ruleVariant === 'GREEK') {
+        const byRank = new Map();
+        for (const c of hand) {
+          if (isWildcard(c)) continue;
+          if (!byRank.has(c.rank)) byRank.set(c.rank, []);
+          byRank.get(c.rank).push(c);
+        }
+        for (const [rank, groupCards] of byRank.entries()) {
+          if (groupCards.length >= 3) {
+            const v = validateAndOrderGroup(groupCards);
+            if (v.valid) {
+              found.push({ cards: groupCards, orderedCards: v.orderedCards, suit: 'group', meldKind: 'group', burracoType: v.burracoType });
+            }
+          } else if (groupCards.length === 2 && wilds.length > 0 && hand.length >= 7) {
+            const trial = [...groupCards, wilds[0]];
+            const v = validateAndOrderGroup(trial);
+            if (v.valid) {
+              found.push({ cards: trial, orderedCards: v.orderedCards, suit: 'group', meldKind: 'group', burracoType: v.burracoType });
+            }
+          }
+        }
+      }
+
+      found.sort((a, b) => b.cards.length - a.cards.length);
+      return found;
+    }
+
+    function botPerformMelds(botIdx) {
+      const team = getTeamOfPlayer(botIdx);
+      let madeProgress = true;
+
+      while (madeProgress) {
+        madeProgress = false;
+        const hand = state.hands[botIdx];
+        if (hand.length === 0) break;
+
+        for (let mIdx = 0; mIdx < state.melds[team].length; mIdx++) {
+          const meld = state.melds[team][mIdx];
+          for (let cIdx = 0; cIdx < hand.length; cIdx++) {
+            const card = hand[cIdx];
+            if (isWildcard(card) && meld.cards.length !== 6) continue;
+
+            const check = validateAndOrderMeld([...meld.cards, card]);
+            if (check.valid) {
+              if (hand.length === 1 && !canPlayerEmptyHand(botIdx, false)) {
+                continue;
+              }
+              state.hands[botIdx].splice(cIdx, 1);
+              meld.cards = check.orderedCards;
+              meld.burracoType = check.burracoType;
+              madeProgress = true;
+              setLog(`${getPlayerDisplayName(botIdx)} επέκτεινε συνδυασμό (${meld.cards.length} φύλλα).`);
+              if (handleEmptyHandCheck(botIdx, false)) return;
+              break;
+            }
+          }
+          if (madeProgress) break;
+        }
+
+        if (madeProgress) continue;
+
+        const candidates = findBestNewMeldsInHand(state.hands[botIdx]);
+        for (const cand of candidates) {
+          const remaining = state.hands[botIdx].length - cand.cards.length;
+          if (remaining === 0 && !canPlayerEmptyHand(botIdx, false)) {
+            continue;
+          }
+          const usedIds = new Set(cand.cards.map(c => c.id));
+          state.hands[botIdx] = state.hands[botIdx].filter(c => !usedIds.has(c.id));
+          state.melds[team].push({
+            id: `m_${Date.now()}_${Math.random()}`,
+            suit: cand.suit,
+            meldKind: cand.meldKind || 'sequence',
+            cards: cand.orderedCards,
+            burracoType: cand.burracoType
+          });
+          madeProgress = true;
+          const kindLabel = cand.meldKind === 'group' ? 'γκρούπα' : 'σερί';
+          setLog(`${getPlayerDisplayName(botIdx)} κατέβασε ${kindLabel} (${cand.orderedCards.map(formatCardShort).join('-')}).`);
+          if (handleEmptyHandCheck(botIdx, false)) return;
+          break;
+        }
+      }
+    }
+
+    function botPerformDiscard(botIdx, forbiddenId) {
+      const hand = state.hands[botIdx];
+      if (hand.length === 0) {
+        advanceTurn();
+        return;
+      }
+
+      const oppTeam = getTeamOfPlayer(botIdx) === 'us' ? 'them' : 'us';
+      let bestCard = null;
+      let bestScore = -Infinity;
+
+      for (const card of hand) {
+        if (forbiddenId && card.id === forbiddenId && hand.length > 1) {
+          continue;
+        }
+
+        if (hand.length === 1 && !canPlayerEmptyHand(botIdx, true, card)) {
+          setLog(`${getPlayerDisplayName(botIdx)} κράτησε το τελευταίο φύλλο (δεν πληροί προϋποθέσεις κλεισίματος).`);
+          advanceTurn();
+          return;
+        }
+
+        let discardDesirability = 0;
+
+        if (isWildcard(card)) {
+          discardDesirability -= 200;
+        }
+
+        const sameSuitNeighbors = hand.filter(
+          other => other.id !== card.id && !other.isJoker && other.suit === card.suit && Math.abs(other.rank - card.rank) <= 2
+        ).length;
+        discardDesirability -= sameSuitNeighbors * 25;
+
+        const duplicateInHand = hand.filter(
+          other => other.id !== card.id && !other.isJoker && other.suit === card.suit && other.rank === card.rank
+        ).length;
+        if (duplicateInHand > 0) {
+          discardDesirability += 30;
+        }
+
+        for (const oppMeld of state.melds[oppTeam]) {
+          const helpsOpp = validateAndOrderMeld([...oppMeld.cards, card]);
+          if (helpsOpp.valid) {
+            discardDesirability -= 65;
+          }
+        }
+
+        discardDesirability += (15 - getCardPoints(card)) * 0.5;
+
+        if (discardDesirability > bestScore) {
+          bestScore = discardDesirability;
+          bestCard = card;
+        }
+      }
+
+      if (!bestCard) bestCard = hand[0];
+
+      state.hands[botIdx] = hand.filter(c => c.id !== bestCard.id);
+      state.discard.push(bestCard);
+      setLog(`${getPlayerDisplayName(botIdx)} πέταξε ${formatCardShort(bestCard)}.`);
+
+      const ended = handleEmptyHandCheck(botIdx, true);
+      if (!ended) {
+        advanceTurn();
+      } else {
+        syncAndRender();
+      }
+    }
+
+    // ============================================================================
+    // 6. SCORING & ROUND / MATCH COMPLETION
+    // ============================================================================
+
+    function calculateTeamRoundBreakdown(team) {
+      let burracoBonus = 0;
+      let cleanCount = 0;
+      let semiCount = 0;
+      let dirtyCount = 0;
+      let tableCardPoints = 0;
+
+      for (const meld of state.melds[team]) {
+        if (meld.burracoType === 'clean') {
+          burracoBonus += 200;
+          cleanCount++;
+        } else if (meld.burracoType === 'semi') {
+          burracoBonus += 150;
+          semiCount++;
+        } else if (meld.burracoType === 'dirty') {
+          burracoBonus += 100;
+          dirtyCount++;
+        }
+
+        for (const c of meld.cards) {
+          tableCardPoints += getCardPoints(c);
+        }
+      }
+
+      const closingBonus = (state.roundEndedBy && state.roundEndedBy.team === team) ? 100 : 0;
+      const pozzettoPenalty = state.pozzettoTaken[team] ? 0 : -100;
+
+      const playerIndices = team === 'us' ? [0, 2] : [1, 3];
+      let handPenalty = 0;
+      for (const pIdx of playerIndices) {
+        for (const c of state.hands[pIdx]) {
+          handPenalty += getCardPoints(c);
+        }
+      }
+
+      const total = burracoBonus + closingBonus + pozzettoPenalty + tableCardPoints - handPenalty;
+
+      return {
+        burracoBonus,
+        cleanCount,
+        semiCount,
+        dirtyCount,
+        closingBonus,
+        pozzettoPenalty,
+        tableCardPoints,
+        handPenalty,
+        total
+      };
+    }
+
+    function finishRound(isStockExhausted = false) {
+      state.phase = 'ROUND_OVER';
+      const us = calculateTeamRoundBreakdown('us');
+      const them = calculateTeamRoundBreakdown('them');
+
+      matchScores.us += us.total;
+      matchScores.them += them.total;
+
+      const closerText = isStockExhausted
+        ? 'Η Μάνα εξαντλήθηκε — Τέλος Γύρου!'
+        : `Έκλεισε ο παίκτης ${getPlayerDisplayName(state.roundEndedBy.playerIdx)} (+100 πόντοι)!`;
+
+      const matchFinished =
+        targetScore === 1 ||
+        matchScores.us >= targetScore ||
+        matchScores.them >= targetScore;
+
+      lastRoundModalData = {
+        closerText,
+        matchFinished,
+        raw: { us, them }
+      };
+
+      const myTeam = getTeamOfPlayer(net.mySeat);
+      const oppTeam = myTeam === 'us' ? 'them' : 'us';
+
+      renderRoundSummaryModal(
+        closerText,
+        matchFinished,
+        lastRoundModalData.raw[myTeam],
+        lastRoundModalData.raw[oppTeam],
+        matchScores[myTeam],
+        matchScores[oppTeam],
+        true
+      );
+
+      syncAndRender();
+    }
+
+    function renderRoundSummaryModal(closerText, matchFinished, myTeamStats, oppTeamStats, myTotalScore, oppTotalScore, canControlNext) {
+      document.getElementById('modal-title').textContent = matchFinished
+        ? (myTotalScore >= oppTotalScore ? '🏆 Νίκη για την Ομάδα μας!' : '🏁 Τέλος Αγώνα — Νίκη Αντιπάλων')
+        : `Τέλος Γύρου ${roundNumber}`;
+      document.getElementById('modal-subtitle').textContent = closerText;
+
+      document.getElementById('modal-breakdown').innerHTML = `
+        <div class="bg-emerald-950/50 p-3.5 rounded-xl border border-emerald-500/30">
+          <h4 class="font-extrabold text-emerald-300 text-base mb-2">Εμείς (Η Ομάδα μας)</h4>
+          <div class="space-y-1 text-xs text-slate-200">
+            <div class="flex justify-between"><span>Μπιρίμπες (${myTeamStats.cleanCount}Κ / ${myTeamStats.semiCount}Μ / ${myTeamStats.dirtyCount}Β):</span> <strong>+${myTeamStats.burracoBonus}</strong></div>
+            <div class="flex justify-between"><span>Μπόνους Κλεισίματος:</span> <strong>+${myTeamStats.closingBonus}</strong></div>
+            <div class="flex justify-between"><span>Ποινή Ποτζέτο:</span> <strong class="${myTeamStats.pozzettoPenalty < 0 ? 'text-rose-400' : ''}">${myTeamStats.pozzettoPenalty}</strong></div>
+            <div class="flex justify-between"><span>Πόντοι Φύλλων Κάτω:</span> <strong>+${myTeamStats.tableCardPoints}</strong></div>
+            <div class="flex justify-between"><span>Φύλλα στο Χέρι:</span> <strong class="text-rose-400">-${myTeamStats.handPenalty}</strong></div>
+            <div class="border-t border-slate-700 pt-1.5 mt-1.5 flex justify-between text-sm font-extrabold text-emerald-300">
+              <span>Σύνολο Γύρου:</span> <span>${myTeamStats.total >= 0 ? '+' : ''}${myTeamStats.total}</span>
+            </div>
+            <div class="flex justify-between text-sm font-extrabold text-white">
+              <span>Γενικό Σκορ:</span> <span>${myTotalScore}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-rose-950/40 p-3.5 rounded-xl border border-rose-500/30">
+          <h4 class="font-extrabold text-rose-300 text-base mb-2">Αντίπαλοι</h4>
+          <div class="space-y-1 text-xs text-slate-200">
+            <div class="flex justify-between"><span>Μπιρίμπες (${oppTeamStats.cleanCount}Κ / ${oppTeamStats.semiCount}Μ / ${oppTeamStats.dirtyCount}Β):</span> <strong>+${oppTeamStats.burracoBonus}</strong></div>
+            <div class="flex justify-between"><span>Μπόνους Κλεισίματος:</span> <strong>+${oppTeamStats.closingBonus}</strong></div>
+            <div class="flex justify-between"><span>Ποινή Ποτζέτο:</span> <strong class="${oppTeamStats.pozzettoPenalty < 0 ? 'text-rose-400' : ''}">${oppTeamStats.pozzettoPenalty}</strong></div>
+            <div class="flex justify-between"><span>Πόντοι Φύλλων Κάτω:</span> <strong>+${oppTeamStats.tableCardPoints}</strong></div>
+            <div class="flex justify-between"><span>Φύλλα στο Χέρι:</span> <strong class="text-rose-400">-${oppTeamStats.handPenalty}</strong></div>
+            <div class="border-t border-slate-700 pt-1.5 mt-1.5 flex justify-between text-sm font-extrabold text-rose-300">
+              <span>Σύνολο Γύρου:</span> <span>${oppTeamStats.total >= 0 ? '+' : ''}${oppTeamStats.total}</span>
+            </div>
+            <div class="flex justify-between text-sm font-extrabold text-white">
+              <span>Γενικό Σκορ:</span> <span>${oppTotalScore}</span>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const nextBtn = document.getElementById('modal-next-btn');
+      if (!canControlNext) {
+        nextBtn.textContent = 'Αναμονή για Host...';
+        nextBtn.disabled = true;
+        nextBtn.classList.add('opacity-50', 'cursor-not-allowed');
+      } else {
+        nextBtn.disabled = false;
+        nextBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        if (matchFinished) {
+          nextBtn.textContent = 'Νέος Αγώνας';
+          nextBtn.onclick = startNewMatch;
+        } else {
+          nextBtn.textContent = 'Επόμενος Γύρος →';
+          nextBtn.onclick = () => {
+            roundNumber++;
+            startRound();
+          };
+        }
+      }
+
+      document.getElementById('round-modal').classList.remove('hidden');
+    }
+
+    function proceedNextRound() {
+      if (net.mode === 'GUEST') return;
+      roundNumber++;
+      startRound();
+    }
+
+    // ============================================================================
+    // 7. UI RENDERING & PERSPECTIVE-AWARE VISUAL FEEDBACK
+    // ============================================================================
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      document.getElementById('toast-message').textContent = msg;
+      box.classList.remove('hidden');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        box.classList.add('hidden');
+      }, 4200);
+    }
+
+    function setLog(text) {
+      document.getElementById('last-action-log').textContent = text;
+    }
+
+    function updateStatusBanner() {
+      const banner = document.getElementById('status-banner');
+      if (state.phase === 'ROUND_OVER') {
+        banner.textContent = 'Ο γύρος ολοκληρώθηκε.';
+        return;
+      }
+      if (isMyTurn()) {
+        if (state.phase === 'DRAW') {
+          banner.textContent = 'Η σειρά σου (Φάση 1/2): Πάτησε στη Μάνα (1 φύλλο) ή στον Σωρό (όλα τα φύλλα).';
+        } else {
+          banner.textContent = ruleVariant === 'GREEK'
+            ? 'Η σειρά σου (Φάση 2/2): Κατέβασε σερί ή γκρούπα, πρόσθεσε σε υπάρχοντα ή πέτα 1 φύλλο.'
+            : 'Η σειρά σου (Φάση 2/2): Κατέβασε σερί, πρόσθεσε σε υπάρχοντα ή πέτα 1 φύλλο.';
+        }
+      } else {
+        const activeName = getRelativeSeatDisplayName(getRelativeTurnIndex());
+        banner.textContent = `Παίζει ο παίκτης: ${activeName}...`;
+      }
+    }
+
+    function getRelativeTurnIndex() {
+      if (net.mode === 'GUEST') return state.turn;
+      return (state.turn - net.mySeat + 4) % 4;
+    }
+
+    function getRelativeSeatDisplayName(relIdx) {
+      if (net.mode === 'GUEST' && net.projectedSeats) {
+        const s = net.projectedSeats[relIdx];
+        return s ? (s.type === 'BOT' ? `${s.name} (Bot)` : s.name) : `Παίκτης ${relIdx + 1}`;
+      }
+      const cSeat = (net.mySeat + relIdx) % 4;
+      return getPlayerDisplayName(cSeat);
+    }
+
+    function getRelativeHandCount(relIdx) {
+      if (net.mode === 'GUEST') return state.hands[relIdx]?.length || 0;
+      const cSeat = (net.mySeat + relIdx) % 4;
+      return state.hands[cSeat]?.length || 0;
+    }
+
+    function createCardElement(card, options = {}) {
+      const { selectable = false, selected = false, small = false } = options;
+      const div = document.createElement('div');
+      const padClass = small ? 'p-1' : 'p-1.5 md:p-2';
+      div.className = `playing-card ${small ? 'card-sm' : ''} ${selectable ? 'selectable cursor-pointer' : ''} ${selected ? 'selected' : ''} flex flex-col justify-between ${padClass}`;
+
+      if (card.isJoker) {
+        div.innerHTML = `
+          <div class="flex items-center justify-between text-purple-700 font-extrabold text-xs leading-none">
+            <span>★</span>
+            ${small ? '' : '<span class="text-[9px] bg-purple-100 px-1 rounded">30</span>'}
+          </div>
+          <div class="text-center my-auto">
+            <div class="${small ? 'text-lg' : 'text-2xl md:text-3xl'} text-purple-600 leading-none">★</div>
+            ${small ? '' : '<div class="text-[9px] md:text-[10px] font-black tracking-tighter text-purple-800 mt-0.5">JOKER</div>'}
+          </div>
+          <div class="text-right text-purple-700 font-extrabold text-xs leading-none rotate-180">★</div>
+        `;
+      } else {
+        const isRed = (card.suit === 'hearts' || card.suit === 'diamonds');
+        const colorClass = isRed ? 'text-rose-600' : 'text-slate-900';
+        const rankStr = getRankLabel(card.rank, false);
+        const sym = SUIT_SYMBOLS[card.suit];
+        const isWild = card.rank === 2;
+
+        if (small) {
+          div.innerHTML = `
+            <div class="flex flex-col items-start ${colorClass} font-black leading-none p-1">
+              <span class="text-[11px] md:text-[13px] lg:text-[14px] tracking-tight leading-none">${rankStr}</span>
+              <span class="text-[12px] md:text-[14px] lg:text-[15px] leading-none mt-0.5">${sym}</span>
+            </div>
+            <div class="flex-1 flex items-center justify-center ${colorClass} text-[18px] md:text-[22px] lg:text-[26px] leading-none">
+              ${sym}
+            </div>
+          `;
+        } else {
+          div.innerHTML = `
+            <div class="flex items-start justify-between ${colorClass} font-black leading-none p-1 md:p-1.5">
+              <div class="flex flex-col items-center gap-0.5">
+                <span class="text-[15px] md:text-[18px] lg:text-[22px] xl:text-[24px] 2xl:text-[28px] leading-none tracking-tight">${rankStr}</span>
+                <span class="text-[13px] md:text-[16px] lg:text-[19px] xl:text-[21px] 2xl:text-[24px] leading-none -mt-0.5">${sym}</span>
+              </div>
+              ${isWild ? '<span class="text-[7px] md:text-[8px] font-black bg-amber-300 text-amber-950 px-1.5 py-0.5 rounded-full tracking-wide">ΜΠΑΛ</span>' : ''}
+            </div>
+            <div class="flex-1 flex items-center justify-center ${colorClass} text-[26px] md:text-[32px] lg:text-[38px] xl:text-[44px] 2xl:text-[52px] leading-none -mt-1">
+              ${sym}
+            </div>
+          `;
+        }
+      }
+
+      if (selectable) {
+        div.onclick = () => toggleSelectCard(card.id);
+      }
+
+      return div;
+    }
+
+    function renderBotCardBacks(containerId, count, vertical = false) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = '';
+      const displayCount = Math.min(count, 11);
+      for (let i = 0; i < displayCount; i++) {
+        const back = document.createElement('div');
+        back.className = vertical
+          ? 'w-11 h-7 rounded card-back'
+          : 'w-7 h-10 rounded card-back';
+        container.appendChild(back);
+      }
+    }
+
+    function formatMeldSummaryLabel(meld) {
+      if (!meld.cards || meld.cards.length === 0) return '';
+      if (meld.meldKind === 'group') {
+        const firstReg = meld.cards.find(c => !isWildcard(c));
+        const rankText = firstReg ? getRankLabel(firstReg.rank, false) : '';
+        return `${meld.cards.length}×${rankText}`;
+      }
+      const first = formatCardShort(meld.cards[0]);
+      const last = formatCardShort(meld.cards[meld.cards.length - 1]);
+      return `${first}–${last}`;
+    }
+
+    function renderMelds(relTeam, containerId, countBadgeId) {
+      const container = document.getElementById(containerId);
+      const myCanonicalTeam = getTeamOfPlayer(net.mySeat);
+      const oppCanonicalTeam = myCanonicalTeam === 'us' ? 'them' : 'us';
+
+      const melds = net.mode === 'GUEST'
+        ? state.melds[relTeam]
+        : state.melds[relTeam === 'us' ? myCanonicalTeam : oppCanonicalTeam];
+
+      const burracos = melds.filter(m => m.cards.length >= 7).length;
+      document.getElementById(countBadgeId).textContent = `Μπιρίμπες: ${burracos}`;
+      // Calculate total points for this team
+      let totalPoints = 0;
+      let totalCardPoints = 0;
+      let totalBonus = 0;
+      for (const m of melds) {
+        for (const c of m.cards) totalCardPoints += getCardPoints(c);
+        if (m.burracoType === 'clean') totalBonus += 200;
+        else if (m.burracoType === 'semi') totalBonus += 150;
+        else if (m.burracoType === 'dirty') totalBonus += 100;
+      }
+      totalPoints = totalCardPoints + totalBonus;
+      const totalId = relTeam === 'us' ? 'us-melds-total-points' : 'them-melds-total-points';
+      const totalEl = document.getElementById(totalId);
+      if (totalEl) {
+        totalEl.textContent = `Σύνολο: ${totalPoints}π. (${totalCardPoints}+${totalBonus})`;
+        if (totalPoints === 0) totalEl.textContent = `Σύνολο: 0π.`;
+      }
+
+      if (melds.length === 0) {
+        container.innerHTML = `<div class="col-span-full text-xs text-white/40 italic text-center py-4">
+          ${relTeam === 'us' ? 'Δεν έχετε κατεβάσει ακόμα συνδυασμούς.' : 'Οι αντίπαλοι δεν έχουν κατεβάσει συνδυασμούς.'}
+        </div>`;
+        return;
+      }
+
+      // Use 2 columns on xl screens, or 1 column if there are very long melds so cards always have breathing room
+      const hasVeryLongMeld = melds.some(m => m.cards.length >= 10);
+      container.className = hasVeryLongMeld
+        ? 'flex-1 min-h-0 grid grid-cols-1 gap-1.5 content-start overflow-y-auto pr-1'
+        : 'flex-1 min-h-0 grid grid-cols-1 2xl:grid-cols-2 gap-1.5 content-start overflow-y-auto pr-1';
+
+      container.innerHTML = '';
+      melds.forEach((meld, idx) => {
+        const row = document.createElement('div');
+        let borderClass = 'border-white/15 bg-black/30';
+        const summaryText = formatMeldSummaryLabel(meld);
+        let cardPoints = 0;
+        for (const c of meld.cards) cardPoints += getCardPoints(c);
+        let bonus = 0;
+        if (meld.burracoType === 'clean') bonus = 200;
+        else if (meld.burracoType === 'semi') bonus = 150;
+        else if (meld.burracoType === 'dirty') bonus = 100;
+        const totalPoints = cardPoints + bonus;
+        const pointsLabel = bonus > 0 ? `${cardPoints}+${bonus}=${totalPoints}π.` : `${cardPoints}π.`;
+
+        let badgeHtml = `<span class="flex items-center gap-1.5 text-[11px] font-bold text-slate-200 bg-slate-800 px-2.5 py-1 rounded-full"><span>${summaryText} (${meld.cards.length})</span><span class="bg-slate-700 text-amber-300 px-1.5 py-0 rounded-full text-[10px] font-extrabold">${pointsLabel}</span></span>`;
+        if (meld.burracoType === 'clean') {
+          borderClass = 'burraco-clean';
+          badgeHtml = `<span class="flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-100 bg-emerald-800 px-2.5 py-1 rounded-full"><span>★ Καθαρή ${summaryText}</span><span class="bg-emerald-950 text-amber-300 px-1.5 py-0 rounded-full text-[10px] font-extrabold">${pointsLabel}</span></span>`;
+        } else if (meld.burracoType === 'semi') {
+          borderClass = 'burraco-semi';
+          badgeHtml = `<span class="flex items-center gap-1.5 text-[11px] font-extrabold text-sky-100 bg-sky-800 px-2.5 py-1 rounded-full"><span>★ Μικτή ${summaryText}</span><span class="bg-sky-950 text-amber-300 px-1.5 py-0 rounded-full text-[10px] font-extrabold">${pointsLabel}</span></span>`;
+        } else if (meld.burracoType === 'dirty') {
+          borderClass = 'burraco-dirty';
+          badgeHtml = `<span class="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-100 bg-amber-800 px-2.5 py-1 rounded-full"><span>★ Βρώμικη ${summaryText}</span><span class="bg-amber-950 text-amber-300 px-1.5 py-0 rounded-full text-[10px] font-extrabold">${pointsLabel}</span></span>`;
+        }
+
+        // shrink-0 ensures meld rows never get vertically squished when many melds open
+        row.className = `p-1.5 rounded-xl border ${borderClass} flex flex-col gap-1 shrink-0`;
+
+        const header = document.createElement('div');
+        header.className = 'flex items-center justify-between gap-1.5 shrink-0';
+        header.innerHTML = badgeHtml;
+
+        if (relTeam === 'us') {
+          const canAddNow = isMyTurn() && state.phase === 'PLAY' && state.selectedCardIds.size > 0;
+          const addBtn = document.createElement('button');
+          addBtn.type = 'button';
+          addBtn.disabled = !canAddNow;
+          addBtn.className = canAddNow
+            ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] px-2.5 py-0.5 rounded shadow transition shrink-0 cursor-pointer'
+            : 'bg-slate-700/80 text-slate-300 font-bold text-[11px] px-2.5 py-0.5 rounded opacity-60 cursor-not-allowed shrink-0';
+          addBtn.textContent = '+ Προσθήκη';
+          addBtn.title = canAddNow
+            ? 'Πρόσθεσε τα επιλεγμένα φύλλα σε αυτόν τον συνδυασμό'
+            : 'Επίλεξε φύλλα στη φάση παιχνιδιού για να τα προσθέσεις εδώ';
+          addBtn.onclick = () => humanAddToMeld(idx);
+          header.appendChild(addBtn);
+        }
+
+        // Gentle overlap so top-left rank & suit of EVERY card remain 100% visible
+        const cardsStrip = document.createElement('div');
+        const overlapClass = meld.cards.length >= 11
+          ? '-space-x-6'
+          : meld.cards.length >= 8
+            ? '-space-x-5'
+            : '-space-x-3';
+        cardsStrip.className = `flex items-center ${overlapClass} pb-0.5 shrink-0 overflow-x-auto`;
+        meld.cards.forEach(c => {
+          cardsStrip.appendChild(createCardElement(c, { small: true }));
+        });
+
+        row.appendChild(header);
+        row.appendChild(cardsStrip);
+        container.appendChild(row);
+      });
+    }
+
+    function updateUI() {
+      updateStatusBanner();
+      updateSortButtonsUI();
+      const myCanonicalTeam = getTeamOfPlayer(net.mySeat);
+      const oppCanonicalTeam = myCanonicalTeam === 'us' ? 'them' : 'us';
+
+      const myMatchScore = net.mode === 'GUEST' ? matchScores.us : matchScores[myCanonicalTeam];
+      const oppMatchScore = net.mode === 'GUEST' ? matchScores.them : matchScores[oppCanonicalTeam];
+      document.getElementById('us-total-score').textContent = myMatchScore;
+      document.getElementById('them-total-score').textContent = oppMatchScore;
+      document.getElementById('round-number').textContent = roundNumber;
+
+      const usLive = net.mode === 'GUEST'
+        ? calculateMeldsPointsOnly(state.melds.us)
+        : calculateTeamRoundBreakdown(myCanonicalTeam);
+      const themLive = net.mode === 'GUEST'
+        ? calculateMeldsPointsOnly(state.melds.them)
+        : calculateTeamRoundBreakdown(oppCanonicalTeam);
+
+      document.getElementById('us-round-est').textContent = `(${usLive.tableCardPoints + usLive.burracoBonus} π.)`;
+      document.getElementById('them-round-est').textContent = `(${themLive.tableCardPoints + themLive.burracoBonus} π.)`;
+
+      document.getElementById('stock-count').textContent = state.stock.length;
+      const stockBtn = document.getElementById('stock-btn');
+      if (isMyTurn() && state.phase === 'DRAW') {
+        stockBtn.classList.add('ring-4', 'ring-amber-400');
+      } else {
+        stockBtn.classList.remove('ring-4', 'ring-amber-400');
+      }
+
+      const myPozTaken = net.mode === 'GUEST' ? state.pozzettoTaken.us : state.pozzettoTaken[myCanonicalTeam];
+      const oppPozTaken = net.mode === 'GUEST' ? state.pozzettoTaken.them : state.pozzettoTaken[oppCanonicalTeam];
+
+      document.getElementById('pozzetto-1-box').style.opacity = state.pozzetti[0].length > 0 ? '1' : '0.25';
+      document.getElementById('pozzetto-2-box').style.opacity = state.pozzetti[1].length > 0 ? '1' : '0.25';
+      document.getElementById('us-pozzetto-status').textContent = `Εμείς: ${myPozTaken ? 'Ναι ✓' : 'Όχι'}`;
+      document.getElementById('us-pozzetto-status').className = myPozTaken ? 'text-emerald-400 font-bold' : 'text-rose-300';
+      document.getElementById('them-pozzetto-status').textContent = `Αντίπ.: ${oppPozTaken ? 'Ναι ✓' : 'Όχι'}`;
+      document.getElementById('them-pozzetto-status').className = oppPozTaken ? 'text-emerald-400 font-bold' : 'text-rose-300';
+
+      document.getElementById('discard-count').textContent = state.discard.length;
+      const discardContainer = document.getElementById('discard-pile-container');
+      discardContainer.innerHTML = '';
+      if (state.discard.length === 0) {
+        discardContainer.innerHTML = '<span class="text-xs text-white/40 italic">Ο Σωρός είναι άδειος</span>';
+      } else {
+        const strip = document.createElement('div');
+        strip.className = 'flex items-center -space-x-3 md:-space-x-2 px-2';
+        state.discard.forEach(c => {
+          strip.appendChild(createCardElement(c, { small: true }));
+        });
+        discardContainer.appendChild(strip);
+      }
+
+      const takeDiscardBtn = document.getElementById('take-discard-btn');
+      takeDiscardBtn.disabled = !(isMyTurn() && state.phase === 'DRAW' && state.discard.length > 0);
+
+      const warnBadge = document.getElementById('one-card-rule-warning');
+      if (isMyTurn() && state.forbiddenDiscardCardId) {
+        warnBadge.classList.remove('hidden');
+      } else {
+        warnBadge.classList.add('hidden');
+      }
+
+      document.getElementById('south-name-label').textContent = `${getRelativeSeatDisplayName(0)} (Εσύ)`;
+      document.getElementById('west-name-label').textContent = getRelativeSeatDisplayName(1);
+      document.getElementById('north-name-label').textContent = `${getRelativeSeatDisplayName(2)} (Συμπαίκτης)`;
+      document.getElementById('east-name-label').textContent = getRelativeSeatDisplayName(3);
+
+      const westCount = getRelativeHandCount(1);
+      const northCount = getRelativeHandCount(2);
+      const eastCount = getRelativeHandCount(3);
+
+      document.getElementById('west-count').textContent = `${westCount} φύλλα`;
+      document.getElementById('north-count').textContent = `${northCount} φύλλα`;
+      document.getElementById('east-count').textContent = `${eastCount} φύλλα`;
+
+      renderBotCardBacks('west-hand-visual', westCount, true);
+      renderBotCardBacks('north-hand-visual', northCount, false);
+      renderBotCardBacks('east-hand-visual', eastCount, true);
+
+      const relTurn = getRelativeTurnIndex();
+      ['south', 'west', 'north', 'east'].forEach((dir, idx) => {
+        const el = document.getElementById(`badge-${dir}`);
+        if (!el) return;
+        if (relTurn === idx) {
+          el.classList.add('ring-2', 'ring-amber-400');
+        } else {
+          el.classList.remove('ring-2', 'ring-amber-400');
+        }
+      });
+
+      renderMelds('us', 'us-melds-container', 'us-burraco-count');
+      renderMelds('them', 'them-melds-container', 'them-burraco-count');
+
+      const localHand = getLocalHand();
+      document.getElementById('south-count').textContent = `${localHand.length} φύλλα`;
+
+      const validIds = new Set(localHand.map(c => c.id));
+      for (const id of Array.from(state.selectedCardIds)) {
+        if (!validIds.has(id)) state.selectedCardIds.delete(id);
+      }
+
+      const selWrap = document.getElementById('selected-info-wrap');
+      const selBadge = document.getElementById('selected-count-badge');
+      if (state.selectedCardIds.size > 0) {
+        const selectedLabels = localHand
+          .filter(c => state.selectedCardIds.has(c.id))
+          .map(formatCardShort)
+          .join(', ');
+        selBadge.textContent = `Επιλεγμένα (${state.selectedCardIds.size}): ${selectedLabels}`;
+        selWrap.classList.remove('hidden');
+      } else {
+        selWrap.classList.add('hidden');
+      }
+
+      const southContainer = document.getElementById('south-hand-container');
+      southContainer.innerHTML = '';
+      // Dynamically adjust overlap when holding many cards - REDUCED HEIGHT FOR MORE MELDS SPACE
+      // Γραμμή ύψους παίκτη: Εδώ καθορίζεται! Μπορείς να αλλάξεις τα min-h-[...] τιμές
+      if (localHand.length > 16) {
+        southContainer.className = 'flex flex-wrap md:flex-nowrap items-center justify-center -space-x-3 md:-space-x-2 pt-2 pb-1 px-2 min-h-[92px] md:min-h-[108px] lg:min-h-[115px] xl:min-h-[125px]';
+      } else if (localHand.length > 12) {
+        southContainer.className = 'flex flex-wrap md:flex-nowrap items-center justify-center -space-x-2 md:-space-x-1.5 pt-2 pb-1 px-2 min-h-[92px] md:min-h-[108px] lg:min-h-[115px] xl:min-h-[125px]';
+      } else {
+        southContainer.className = 'flex flex-wrap md:flex-nowrap items-center justify-center gap-1 md:gap-1.5 pt-2 pb-1 px-2 min-h-[92px] md:min-h-[108px] lg:min-h-[115px] xl:min-h-[125px]';
+      }
+      localHand.forEach(card => {
+        if (card.hidden) return;
+        const cardEl = createCardElement(card, {
+          selectable: true,
+          selected: state.selectedCardIds.has(card.id)
+        });
+        southContainer.appendChild(cardEl);
+      });
+
+      const canPlay = isMyTurn() && state.phase === 'PLAY';
+      document.getElementById('btn-new-meld').disabled = !(canPlay && state.selectedCardIds.size >= 3);
+      document.getElementById('btn-discard').disabled = !(canPlay && state.selectedCardIds.size === 1);
+    }
+
+    function calculateMeldsPointsOnly(meldsList) {
+      let burracoBonus = 0;
+      let tableCardPoints = 0;
+      for (const meld of meldsList) {
+        if (meld.burracoType === 'clean') burracoBonus += 200;
+        else if (meld.burracoType === 'semi') burracoBonus += 150;
+        else if (meld.burracoType === 'dirty') burracoBonus += 100;
+        for (const c of meld.cards) tableCardPoints += getCardPoints(c);
+      }
+      return { burracoBonus, tableCardPoints };
+    }
+
+    function toggleRulesDropdown(scrollToSection = false) {
+      const modal = document.getElementById('rules-modal');
+      if (modal) {
+        modal.classList.remove('hidden');
+        const arrow = document.getElementById('header-rules-arrow');
+        if (arrow) arrow.style.transform = 'rotate(180deg)';
+      }
+    }
+    function closeRulesModal() {
+      const modal = document.getElementById('rules-modal');
+      if (modal) modal.classList.add('hidden');
+      const arrow = document.getElementById('header-rules-arrow');
+      if (arrow) arrow.style.transform = 'rotate(0deg)';
+    }
+    // Close modal on backdrop / Esc
+    document.addEventListener('click', (e) => {
+      const modal = document.getElementById('rules-modal');
+      if (modal && e.target === modal) closeRulesModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeRulesModal();
+    });
+
+    // === DUAL CARD SIZE SLIDER LOGIC ===
+    function onPlayerCardSizeChange(val) {
+      const scale = parseInt(val,10) / 100;
+      document.documentElement.style.setProperty('--player-card-scale', scale);
+      const label = document.getElementById('player-card-size-label');
+      if (label) label.textContent = val + '%';
+      try { localStorage.setItem('biriba_player_card_scale', val); } catch(e) {}
+      applyCardScales();
+    }
+    function onTableCardSizeChange(val) {
+      const scale = parseInt(val,10) / 100;
+      document.documentElement.style.setProperty('--table-card-scale', scale);
+      const label = document.getElementById('table-card-size-label');
+      if (label) label.textContent = val + '%';
+      try { localStorage.setItem('biriba_table_card_scale', val); } catch(e) {}
+      applyCardScales();
+    }
+    function resetCardSizes() {
+      const playerDef = 85;
+      const tableDef = 100;
+      const pSlider = document.getElementById('player-card-size-slider');
+      const tSlider = document.getElementById('table-card-size-slider');
+      if (pSlider) { pSlider.value = playerDef; onPlayerCardSizeChange(playerDef); }
+      if (tSlider) { tSlider.value = tableDef; onTableCardSizeChange(tableDef); }
+    }
+    // Keep backward compat function names
+    function onCardSizeChange(val) { onTableCardSizeChange(val); }
+    function resetCardSize() { resetCardSizes(); }
+
+    function applyCardScales() {
+      const pVal = document.getElementById('player-card-size-slider')?.value || localStorage.getItem('biriba_player_card_scale') || 85;
+      const tVal = document.getElementById('table-card-size-slider')?.value || localStorage.getItem('biriba_table_card_scale') || 100;
+      const pScale = parseInt(pVal,10)/100;
+      const tScale = parseInt(tVal,10)/100;
+      let styleEl = document.getElementById('dynamic-card-scale');
+      if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.id = 'dynamic-card-scale';
+        document.head.appendChild(styleEl);
+      }
+      styleEl.textContent = `
+        /* Player hand cards - larger cards in south-hand-container */
+        #south-hand-container .playing-card { width: calc(72px * ${pScale}) !important; height: calc(108px * ${pScale}) !important; }
+        @media (min-width: 768px) {
+          #south-hand-container .playing-card { width: calc(92px * ${pScale}) !important; height: calc(138px * ${pScale}) !important; }
+        }
+        @media (min-width: 1024px) {
+          #south-hand-container .playing-card { width: calc(105px * ${pScale}) !important; height: calc(157px * ${pScale}) !important; }
+        }
+        @media (min-width: 1440px) {
+          #south-hand-container .playing-card { width: calc(118px * ${pScale}) !important; height: calc(177px * ${pScale}) !important; }
+        }
+        @media (min-width: 1920px) {
+          #south-hand-container .playing-card { width: calc(132px * ${pScale}) !important; height: calc(198px * ${pScale}) !important; }
+        }
+        @media (min-width: 2560px) {
+          #south-hand-container .playing-card { width: calc(148px * ${pScale}) !important; height: calc(222px * ${pScale}) !important; }
+        }
+        /* Discard pile cards should never shrink - fill green strip */
+        #discard-pile-container .playing-card { flex-shrink: 0; }
+        /* Table / melds / discard cards - small cards */
+        .playing-card.card-sm { width: calc(56px * ${tScale}) !important; height: calc(84px * ${tScale}) !important; }
+        #discard-pile-container .playing-card { width: calc(56px * ${tScale}) !important; height: calc(84px * ${tScale}) !important; }
+        @media (min-width: 768px) {
+          .playing-card.card-sm { width: calc(68px * ${tScale}) !important; height: calc(102px * ${tScale}) !important; }
+          #discard-pile-container .playing-card { width: calc(68px * ${tScale}) !important; height: calc(102px * ${tScale}) !important; }
+        }
+        @media (min-width: 1440px) {
+          .playing-card.card-sm { width: calc(78px * ${tScale}) !important; height: calc(117px * ${tScale}) !important; }
+          #discard-pile-container .playing-card { width: calc(78px * ${tScale}) !important; height: calc(117px * ${tScale}) !important; }
+        }
+        @media (min-width: 1920px) {
+          .playing-card.card-sm { width: calc(88px * ${tScale}) !important; height: calc(132px * ${tScale}) !important; }
+          #discard-pile-container .playing-card { width: calc(88px * ${tScale}) !important; height: calc(132px * ${tScale}) !important; }
+        }
+        @media (min-width: 2560px) {
+          .playing-card.card-sm { width: calc(96px * ${tScale}) !important; height: calc(144px * ${tScale}) !important; }
+          #discard-pile-container .playing-card { width: calc(96px * ${tScale}) !important; height: calc(144px * ${tScale}) !important; }
+        }
+        /* Stock pile button - NO transform scale (was cutting letters), size via width/height */
+        #stock-btn { 
+          width: calc(52px * ${tScale}) !important; 
+          height: calc(73px * ${tScale}) !important;
+        }
+        @media (min-width: 768px) {
+          #stock-btn { width: calc(58px * ${tScale}) !important; height: calc(81px * ${tScale}) !important; }
+        }
+        /* Discard container grows with table scale - covers almost whole green strip */
+        #discard-pile-container { 
+          min-height: calc(78px * ${tScale}) !important;
+        }
+        /* Pozzetti boxes also scale with table */
+        #pozzetto-1-box, #pozzetto-2-box {
+          width: calc(36px * ${tScale}) !important;
+          height: calc(50px * ${tScale}) !important;
+        }
+      `;
+    }
+    function loadSavedCardScale() {
+      let pSaved = null, tSaved = null;
+      try { 
+        pSaved = localStorage.getItem('biriba_player_card_scale');
+        tSaved = localStorage.getItem('biriba_table_card_scale');
+        // migrate old single scale if exists
+        const old = localStorage.getItem('biriba_card_scale');
+        if (old && !tSaved) tSaved = old;
+      } catch(e) {}
+      const pVal = pSaved ? parseInt(pSaved,10) : 85;
+      const tVal = tSaved ? parseInt(tSaved,10) : 100;
+      const pSlider = document.getElementById('player-card-size-slider');
+      const tSlider = document.getElementById('table-card-size-slider');
+      if (pSlider) { pSlider.value = pVal; document.getElementById('player-card-size-label').textContent = pVal+'%'; }
+      if (tSlider) { tSlider.value = tVal; document.getElementById('table-card-size-label').textContent = tVal+'%'; }
+      applyCardScales();
+    }
+
+
+    window.onload = () => {
+      loadSavedCardScale();
+      startNewMatch();
+
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = params.get('room');
+      if (roomParam) {
+        openLobbyModal();
+        showJoinForm();
+        document.getElementById('join-room-id-input').value = roomParam.toUpperCase();
+        document.getElementById('join-status-text').textContent =
+          `Βρέθηκε πρόσκληση για το δωμάτιο ${roomParam.toUpperCase()}. Γράψτε το όνομά σας και πατήστε «Σύνδεση».`;
+      } else {
+        openLobbyModal();
+      }
+    };
+  </script>
+</body>
+</html>
